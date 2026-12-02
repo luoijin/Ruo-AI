@@ -13,6 +13,7 @@ compile_error!("`plain-sqlite-tests` is forbidden in release builds.");
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock, Weak};
+use std::time::Duration;
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use futures_util::StreamExt;
@@ -36,7 +37,7 @@ pub use models::{
     ConversationSummary, HistorySyncConfig, LocalChange, LocalEntity, LocalMessage,
     LocalMessageStatus, MessageRole, OutboundRequest, OutboxState, OutboxStatus, StreamMeta,
 };
-use net::{ParsedEvent, SseParser};
+use net::{BackoffPolicy, ParsedEvent, SseParser};
 
 uniffi::setup_scaffolding!();
 
@@ -495,7 +496,7 @@ impl RuoCore {
         validate::validate_client_msg_id(&request.client_msg_id)?;
         validate::validate_message_content(&request.content)?;
         let (token, base_url) = self.session()?;
-        let (cancel_sender, cancel_receiver) = broadcast::channel::<()>(1);
+        let (cancel_sender, mut cancel_receiver) = broadcast::channel::<()>(1);
         {
             let mut streams = self.streams.lock().map_err(|_| internal_error(false))?;
             if streams
@@ -553,7 +554,8 @@ impl RuoCore {
                 changes: &changes,
                 handle: &handle,
             };
-            let result = run_stream(&context, &request, listener.as_ref(), cancel_receiver).await;
+            let result =
+                run_stream(&context, &request, listener.as_ref(), &mut cancel_receiver).await;
             if let Err(error) = result {
                 let cancelled = matches!(&error, CoreError::Cancelled { .. });
                 let _ = db.fail_stream(&client_msg_id, cancelled);
@@ -886,7 +888,31 @@ async fn run_stream(
     context: &OperationContext<'_>,
     request: &OutboundRequest,
     listener: &dyn StreamListener,
-    mut cancel_rx: broadcast::Receiver<()>,
+    cancel_rx: &mut broadcast::Receiver<()>,
+) -> Result<(), CoreError> {
+    let policy = BackoffPolicy::default();
+    let mut failures = 0u32;
+    loop {
+        match stream_once(context, request, listener, cancel_rx).await {
+            Ok(()) => return Ok(()),
+            Err(error) if retryable_stream_error(&error) && failures + 1 < policy.max_attempts => {
+                let delay = retry_delay(&policy, failures, &error);
+                failures += 1;
+                tokio::select! {
+                    _ = cancel_rx.recv() => return Err(cancelled_error()),
+                    _ = tokio::time::sleep(delay) => {}
+                }
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+async fn stream_once(
+    context: &OperationContext<'_>,
+    request: &OutboundRequest,
+    listener: &dyn StreamListener,
+    cancel_rx: &mut broadcast::Receiver<()>,
 ) -> Result<(), CoreError> {
     let path = format!("/v1/conversations/{}/messages", request.conversation_id);
     let body = json!({
@@ -1111,10 +1137,39 @@ fn cancelled_error() -> CoreError {
     }
 }
 
+fn retryable_stream_error(error: &CoreError) -> bool {
+    matches!(
+        error,
+        CoreError::Network {
+            retryable: true,
+            ..
+        } | CoreError::Internal {
+            retryable: true,
+            ..
+        } | CoreError::RateLimited { .. }
+    )
+}
+
+fn retry_delay(policy: &BackoffPolicy, failures: u32, error: &CoreError) -> Duration {
+    if let CoreError::RateLimited {
+        retry_after_sec: Some(secs),
+        ..
+    } = error
+    {
+        return Duration::from_secs(*secs);
+    }
+    let jitter = chrono::Utc::now()
+        .timestamp_nanos_opt()
+        .unwrap_or(0)
+        .rem_euclid(100) as f64
+        / 100.0;
+    policy.delay_for_attempt(failures, jitter)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
     use std::time::Duration;
     use warp::Filter;
 
@@ -2199,6 +2254,99 @@ mod tests {
             hanging.error_code.lock().unwrap().as_deref(),
             Some("CANCELLED")
         );
+        server_task.abort();
+    }
+
+    #[tokio::test]
+    async fn mid_stream_drop_retries_with_same_id_and_keeps_one_message_pair() {
+        let attempts = Arc::new(AtomicU32::new(0));
+        let attempts_route = Arc::clone(&attempts);
+        let route = warp::path!("v1" / "conversations" / String / "messages")
+            .and(warp::post())
+            .and(warp::body::json::<Value>())
+            .map(move |_conversation_id: String, body: Value| {
+                let client_msg_id = body["client_msg_id"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_string();
+                let replayed = attempts_route.fetch_add(1, Ordering::SeqCst) > 0;
+                let meta = format!(
+                    r#"{{"client_msg_id":"{client_msg_id}","user_message_id":"user-{client_msg_id}","assistant_message_id":"assistant-{client_msg_id}","replayed":{replayed}}}"#
+                );
+                let delta = if replayed {
+                    r#"{"text":"Kumusta, paano ka na?"}"#
+                } else {
+                    r#"{"text":"Putas"}"#
+                };
+                let done = format!(
+                    r#"{{"assistant_message_id":"assistant-{client_msg_id}","replayed":{replayed}}}"#
+                );
+                let stream = async_stream::stream! {
+                    yield Ok::<_, warp::Error>(warp::sse::Event::default().event("meta").data(meta));
+                    yield Ok::<_, warp::Error>(warp::sse::Event::default().event("delta").data(delta));
+                    if replayed {
+                        yield Ok::<_, warp::Error>(warp::sse::Event::default().event("done").data(done));
+                    }
+                    // First attempt ends here without done: a mid-delta drop the client must retry.
+                };
+                warp::sse::reply(warp::sse::keep_alive().stream(stream))
+            });
+        let (address, server) = warp::serve(route).bind_ephemeral(([127, 0, 0, 1], 0));
+        let server_task = tokio::spawn(server);
+        let temp_dir = tempfile::tempdir().unwrap();
+        let db_file = temp_dir.path().join("stream_retry.db");
+        let core = RuoCore::open(db_file.to_str().unwrap().to_string(), vec![0x42; 32]).unwrap();
+        core.db
+            .create_conversation("conv-1", "Study", "en", false)
+            .unwrap();
+        core.set_session("test-token".to_string(), format!("http://{address}"), true)
+            .unwrap();
+        let listener = Arc::new(RecordingStreamListener {
+            done: AtomicBool::new(false),
+            error_code: Mutex::new(None),
+        });
+        let request = OutboundRequest {
+            client_msg_id: "client-retry".to_string(),
+            conversation_id: "conv-1".to_string(),
+            content: "hello".to_string(),
+            parent_message_id: None,
+            attachment_ids: vec![],
+            intent: None,
+            study_mode: false,
+        };
+        core.stream_message(request, listener.clone()).unwrap();
+        for _ in 0..200 {
+            if listener.done.load(Ordering::SeqCst) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(listener.done.load(Ordering::SeqCst), "retry never finished");
+        assert_eq!(listener.error_code.lock().unwrap().as_deref(), None);
+        assert_eq!(attempts.load(Ordering::SeqCst), 2, "expected one retry");
+
+        let messages = core.db.list_messages("conv-1", 10, None, None).unwrap();
+        let users: Vec<&LocalMessage> = messages
+            .iter()
+            .filter(|message| message.role == MessageRole::User)
+            .collect();
+        let assistants: Vec<&LocalMessage> = messages
+            .iter()
+            .filter(|message| message.role == MessageRole::Assistant)
+            .collect();
+        assert_eq!(users.len(), 1, "retry must not duplicate the user message");
+        assert_eq!(
+            assistants.len(),
+            1,
+            "retry must not duplicate the assistant message"
+        );
+        assert_eq!(users[0].content_md, "hello");
+        assert_eq!(
+            assistants[0].content_md, "Kumusta, paano ka na?",
+            "replayed reply must replace the partial delta"
+        );
+        assert_eq!(users[0].status, LocalMessageStatus::Sent);
+        assert_eq!(assistants[0].status, LocalMessageStatus::Sent);
         server_task.abort();
     }
 }
