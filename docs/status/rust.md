@@ -16,13 +16,13 @@
 | 2 | client_msg_id as stream handle (stream_message/cancel_stream/callbacks) | core-rust/ruo_core/src/lib.rs:490,569 | integration_tests | done |
 | 3 | Sync scope: paged conversations newest first; bounded recent messages; deletions propagate; keyset pagination (updated_at,id) | core-rust/ruo_core/src/lib.rs:361-436 | integration_tests | partial |
 | 4 | clear_session + sign-out policy (wipe DB; key loss distinct error; no silent new DB) | core-rust/ruo_core/src/lib.rs:211, db/repository.rs:16 | clear_session_cancels_active_stream_releases_slot_and_keeps_local_data; missing_key_for_existing_database_is_distinct_and_never_recreates_it; missing_key_never_creates_a_new_database_file | done |
-| 5 | CoreError.details never contains content/tokens/keys | core-rust/ruo_core/src/error.rs | integration_tests | partial |
+| 5 | CoreError.details never contains content/tokens/keys | core-rust/ruo_core/src/error.rs:63, lib.rs:738 | server_error_body_echo_is_never_returned_in_core_error; unauthorized_response_is_unauthenticated_without_server_body; rate_limited_and_internal_error_bodies_never_leak_into_details; sse::ignores_server_error_message_and_parses_only_machine_fields | done |
 | 6 | Enums for role/status | core-rust/ruo_core/src/models.rs | compile | done |
-| 7 | UniFFI defaults for optional fields | core-rust/ruo_core/src/models.rs | compile | partial |
-| 8 | non-https base_url rejected in release (cleartext debug only) | core-rust/ruo_core/src/validate.rs | integration_tests | partial |
-| 9 | One active stream per conversation returns Conflict | core-rust/ruo_core/src/lib.rs:489 | integration_tests | partial |
+| 7 | UniFFI defaults for optional fields | core-rust/ruo_core/src/models.rs | compile | partial (not in Round 2 scope per owner's ordered list) |
+| 8 | non-https base_url rejected in release (cleartext debug only) | core-rust/ruo_core/src/lib.rs:1074 | set_session_rejects_non_https_except_explicit_debug_loopback; release_build_rejects_cleartext_even_when_override_is_true (CI release profile step) | done |
+| 9 | One active stream per conversation returns Conflict | core-rust/ruo_core/src/lib.rs:490 | stream_conflict_is_scoped_per_conversation_and_released_after_done; stream_cancel_notifies_listener_and_releases_conversation_slot | done |
 | 10 | Mid-stream retry: one user msg, replayed reply replaces partial | core-rust/ruo_core/src/net/sse.rs | integration_tests | partial |
 
-**Open PRs:** PR1 (Gate 3A conditions 1 and 4) in progress
+**Open PRs:** PR1 #13 (conditions 1 and 4) awaiting Reviewer verdict; PR2 (conditions 5, 8, 9) prepared locally, opens after PR1 merges
 **Blockers:** None
-**Requests to others:** Backend (sync shape); Android (integration notes)
+**Requests to others:** Reviewer: PR13 verdict; Backend (sync shape, already recorded in API_CONTRACT); Android (integration notes)

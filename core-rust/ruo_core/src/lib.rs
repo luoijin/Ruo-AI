@@ -1451,6 +1451,14 @@ mod tests {
             ),
             Err(CoreError::Validation { .. })
         ));
+        assert!(matches!(
+            core.set_session("token".to_string(), "http://example.test".to_string(), true),
+            Err(CoreError::Validation { .. })
+        ));
+        assert!(matches!(
+            core.set_session("token".to_string(), "ftp://example.test".to_string(), true),
+            Err(CoreError::Validation { .. })
+        ));
     }
 
     #[tokio::test]
@@ -1510,6 +1518,46 @@ mod tests {
         ));
         assert_eq!(error.code(), "UNAUTHENTICATED");
         assert!(!format!("{error:?}").contains(secret));
+    }
+
+    #[tokio::test]
+    async fn rate_limited_and_internal_error_bodies_never_leak_into_details() {
+        let secret = "server-echoed-private-input";
+        let cases = [
+            (
+                warp::http::StatusCode::TOO_MANY_REQUESTS,
+                json!({
+                    "code": "RATE_LIMITED",
+                    "message": secret,
+                    "detail": secret,
+                    "retry_after_sec": 7,
+                }),
+                "RATE_LIMITED",
+                Some(7u64),
+            ),
+            (
+                warp::http::StatusCode::INTERNAL_SERVER_ERROR,
+                json!({ "code": "INTERNAL", "message": secret, "detail": secret }),
+                "INTERNAL",
+                None,
+            ),
+        ];
+        for (status, body, expected_code, expected_retry_after) in cases {
+            let route =
+                warp::any().map(move || warp::reply::with_status(warp::reply::json(&body), status));
+            let (address, server) = warp::serve(route).bind_ephemeral(([127, 0, 0, 1], 0));
+            let server_task = tokio::spawn(server);
+            let response = Client::new()
+                .get(format!("http://{address}"))
+                .send()
+                .await
+                .unwrap();
+            let error = response_error(response).await;
+            server_task.abort();
+            assert_eq!(error.code(), expected_code);
+            assert_eq!(error.retry_after_sec(), expected_retry_after);
+            assert!(!format!("{error:?}").contains(secret));
+        }
     }
 
     #[tokio::test]
@@ -1869,6 +1917,132 @@ mod tests {
         assert_eq!(assistant.role, MessageRole::Assistant);
         assert_eq!(assistant.status, LocalMessageStatus::Sent);
         assert_eq!(assistant.content_md, "answer");
+        server_task.abort();
+    }
+
+    #[tokio::test]
+    async fn stream_conflict_is_scoped_per_conversation_and_released_after_done() {
+        let route = warp::path!("v1" / "conversations" / String / "messages")
+            .and(warp::post())
+            .and(warp::body::json::<Value>())
+            .map(|conversation_id: String, body: Value| {
+                let client_msg_id = body["client_msg_id"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_string();
+                let hang = conversation_id == "conv-hang";
+                let meta = format!(
+                    r#"{{"client_msg_id":"{client_msg_id}","user_message_id":"user-{client_msg_id}","assistant_message_id":"assistant-{client_msg_id}"}}"#
+                );
+                let done = format!(
+                    r#"{{"assistant_message_id":"assistant-{client_msg_id}","replayed":false}}"#
+                );
+                let stream = async_stream::stream! {
+                    yield Ok::<_, warp::Error>(warp::sse::Event::default().event("meta").data(meta));
+                    if hang {
+                        futures_util::future::pending::<()>().await;
+                    } else {
+                        yield Ok::<_, warp::Error>(warp::sse::Event::default().event("delta").data(
+                            r#"{"text":"sagot"}"#,
+                        ));
+                        yield Ok::<_, warp::Error>(warp::sse::Event::default().event("done").data(done));
+                    }
+                };
+                warp::sse::reply(warp::sse::keep_alive().stream(stream))
+            });
+        let (address, server) = warp::serve(route).bind_ephemeral(([127, 0, 0, 1], 0));
+        let server_task = tokio::spawn(server);
+        let temp_dir = tempfile::tempdir().unwrap();
+        let db_file = temp_dir.path().join("stream_conflict_scope.db");
+        let core = RuoCore::open(db_file.to_str().unwrap().to_string(), vec![0x42; 32]).unwrap();
+        for conversation_id in ["conv-1", "conv-hang", "conv-2"] {
+            core.db
+                .create_conversation(conversation_id, "Study", "en", false)
+                .unwrap();
+        }
+        core.set_session("test-token".to_string(), format!("http://{address}"), true)
+            .unwrap();
+        let request = |conversation_id: &str, client_msg_id: &str| OutboundRequest {
+            client_msg_id: client_msg_id.to_string(),
+            conversation_id: conversation_id.to_string(),
+            content: "hello".to_string(),
+            parent_message_id: None,
+            attachment_ids: vec![],
+            intent: None,
+            study_mode: false,
+        };
+        let listener = || {
+            Arc::new(RecordingStreamListener {
+                done: AtomicBool::new(false),
+                error_code: Mutex::new(None),
+            })
+        };
+
+        let first = listener();
+        core.stream_message(request("conv-1", "client-1"), first.clone())
+            .unwrap();
+        for _ in 0..50 {
+            if first.done.load(Ordering::SeqCst) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(first.done.load(Ordering::SeqCst));
+
+        let second = listener();
+        let mut requeued = false;
+        for _ in 0..50 {
+            match core.stream_message(request("conv-1", "client-2"), second.clone()) {
+                Ok(()) => {
+                    requeued = true;
+                    break;
+                }
+                Err(CoreError::Conflict { .. }) => {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+                Err(other) => panic!("unexpected stream registration error: {other:?}"),
+            }
+        }
+        assert!(requeued, "conversation slot was not released after done");
+        for _ in 0..50 {
+            if second.done.load(Ordering::SeqCst) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(second.done.load(Ordering::SeqCst));
+
+        let hanging = listener();
+        core.stream_message(request("conv-hang", "client-3"), hanging.clone())
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+
+        let other_conversation = listener();
+        core.stream_message(request("conv-2", "client-4"), other_conversation.clone())
+            .unwrap();
+        for _ in 0..50 {
+            if other_conversation.done.load(Ordering::SeqCst) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(other_conversation.done.load(Ordering::SeqCst));
+
+        assert!(matches!(
+            core.stream_message(request("conv-hang", "client-5"), hanging.clone()),
+            Err(CoreError::Conflict { .. })
+        ));
+        assert!(core.cancel_stream("client-3".to_string()));
+        for _ in 0..50 {
+            if hanging.error_code.lock().unwrap().as_deref() == Some("CANCELLED") {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(
+            hanging.error_code.lock().unwrap().as_deref(),
+            Some("CANCELLED")
+        );
         server_task.abort();
     }
 }
