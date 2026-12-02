@@ -3,7 +3,7 @@
 - **Purpose:** Define all /v1 endpoints, SSE events, error format, idempotency and versioning. Canonical home for the API.
 - **Audience:** Backend and client engineers, agents.
 - **Status:** Draft
-- **Last updated:** 2026-11-25
+- **Last updated:** 2026-12-03
 - **Related docs:** [DATA_MODEL](DATA_MODEL.md), [RUST_CORE](RUST_CORE.md), [AI_PIPELINE](AI_PIPELINE.md), [SECURITY_PRIVACY](SECURITY_PRIVACY.md)
 
 All endpoints live under `/v1` [v1]. Numeric defaults are starting points to tune. Contracts stay gateway-ready.
@@ -22,22 +22,24 @@ Access token about 15 min; refresh token about 30 days, rotating, stored hashed.
 GET `/me` (profile, quota status) · POST `/me/export` (async data export) · DELETE `/me` (full cascade deletion).
 
 ## Conversations [v1]
-POST `/conversations` requires a client-generated UUID `conversation_id`; title, active language, and study-mode default use their documented request defaults when omitted. Repeating the same ID for the same owner returns the existing row without changing it; an ID owned by another user returns `409 CONVERSATION_ID_CONFLICT`.
+POST `/conversations` requires a client-generated UUID `conversation_id`; when omitted, `title` defaults to `"Bagong Pag-uusap"`, `active_language` to `"en"`, and `study_mode_default` to `false`. Repeating the same ID for the same owner returns the existing row without changing it; an ID owned by another user returns `409 CONVERSATION_ID_CONFLICT`.
 
 GET `/conversations` accepts `q`, `limit`, `before_updated_at`, `before_id`, and `include_deleted`. Results are newest-first by `(updated_at DESC, id DESC)`. The cursor fields must be supplied together; the next page uses the last row's `updated_at` and `id`. `include_deleted=true` is for sync and includes tombstones with `deleted_at`; normal UI reads exclude soft-deleted conversations. PATCH `/conversations/{id}` (rename, study mode, active language) and DELETE `/conversations/{id}` (soft delete) are server-first and online-only in Phase 1.
 
-GET `/conversations/{id}` returns conversation metadata. GET `/conversations/{id}/messages` accepts `limit`, `before_created_at`, and `before_id`, ordered newest-first by `(created_at DESC, id DESC)`; clients reverse a page for chronological display. Each message includes its stable `status` (`complete`, `streaming`, or `failed`). The client configures its page size and bounded recent-message sync window. Delete tombstones are propagated through the conversation list, not by returning deleted messages.
+GET `/conversations/{id}` returns conversation metadata. GET `/conversations/{id}/messages` accepts `limit`, `before_created_at`, and `before_id`, ordered newest-first by `(created_at DESC, id DESC)`; clients reverse a page for chronological display. Each message includes its stable `status` (`complete`, `streaming`, or `failed`). Note: message responses use `content_md` (Markdown source), not `content`. The client configures its page size and bounded recent-message sync window. Delete tombstones are propagated through the conversation list, not by returning deleted messages.
 
 ## Messages [v1]
+Message responses are `MessageItem` objects with fields: `id`, `conversation_id`, `client_msg_id`, `parent_message_id` (nullable), `role`, `content_md`, `citations_json` (nullable), `study_step` (nullable), `language` (nullable), `model_used` (nullable), `status`, `created_at`. `GET /conversations/{id}/messages` returns a bare list of `MessageItem`; message `content` in a send request is separate from response `content_md`.
+
 POST `/conversations/{id}/messages` starts an SSE stream. Body fields:
 | Field | Meaning |
 |---|---|
 | client_msg_id | Required idempotency key (time-ordered unique ID from the client) |
 | content | Required user message text |
-| parent_message_id | For edit or regenerate |
-| attachment_ids | Attachments to include |
-| intent | summarize, explain, translate, solve, check_answer (optional) |
-| study_mode | boolean |
+| parent_message_id | For edit or regenerate (default null) |
+| attachment_ids | Attachments to include (default `[]`) |
+| intent | summarize, explain, translate, solve, check_answer (optional, default null) |
+| study_mode | boolean (default `false`) |
 
 ## Attachments [v1]
 POST `/attachments/init` · PUT `/attachments/{id}/chunk` (about 2 MB chunks) · GET `/attachments/{id}/events` (SSE: queued, parsing, ocr, indexing, ready, failed).
@@ -67,8 +69,24 @@ data: {"code":"RATE_LIMIT_EXCEEDED","message":"...","retryable":true,"retry_afte
 ```
 Numbers above are illustrative payload examples, not limits. The `fallback` flag is set when a lighter model was used ([AI_PIPELINE](AI_PIPELINE.md)).
 
+`usage` in `done`: `usage` is present on first completion (`replayed=false`); replayed `done` (`replayed=true`, `finish_reason="stop"`) omits `usage`. A replayed stream is `meta` + one full `delta` + `done`; no second user row is created. No zero/placeholder `usage` is sent on replays.
+
 ## Errors [v1]
 Problem-details object (type, title, status, detail) plus a machine-readable `code` and a `request_id`. Content type `application/problem+json`.
+
+SSE `error` events carry `{"code","message","retryable","retry_after_sec"}` (`retry_after_sec` optional/nullable; `message` is generic, never echoes user content, tokens, keys, or raw provider bodies). Stable SSE error codes on the message stream, with retryable semantics:
+| Code | Retryable | Notes |
+|---|---|---|
+| `CONVERSATION_NOT_FOUND` | false | Conversation missing or not owned |
+| `IDEMPOTENCY_CONFLICT` | false | Same `client_msg_id` reused with different content/conversation |
+| `STREAM_IN_PROGRESS` | true | Original send still active; `retry_after_sec=1`; retry the same `client_msg_id` |
+| `QUOTA_EXCEEDED` | false | Daily quota exhausted; `retry_after_sec` may carry retry time; not charged again on retry |
+| `RATE_LIMIT_EXCEEDED` | true | Provider rate limit passthrough; `retry_after_sec=30` |
+| `INTERNAL_ERROR` | true | Unexpected failure; no raw provider/network detail |
+
+Additionally, any backend `AppException.code` raised mid-stream is passed through as the SSE `code` with `retryable = code != "QUOTA_EXCEEDED"` and `retry_after_sec` from the error extra (currently `AI_PROVIDER_ERROR`, `AI_PROVIDER_UNAVAILABLE`, `PROVIDER_KEY_MISSING` from `GeminiProvider`); clients must tolerate unknown codes (map to `INTERNAL`).
+
+Client mapping (backend code -> `CoreError`, `docs/RUST_CORE.md`): `RATE_LIMIT_EXCEEDED` -> `RATE_LIMITED`; `QUOTA_EXCEEDED` stays `QUOTA_EXCEEDED`. Non-SSE HTTP failures use problem-details codes (e.g. `UNAUTHENTICATED`, `CONVERSATION_ID_CONFLICT`, `INVALID_CURSOR`, `VALIDATION`), distinct from the SSE list above.
 
 ## Idempotency [v1]
 `messages.client_msg_id` is unique. The client-generated `client_msg_id` identifies the send and is the client-side stream handle; database `messages.id` values are server IDs and are returned separately as `user_message_id` and `assistant_message_id`. An assistant row uses `asst_{client_msg_id}` as its unique client idempotency key.

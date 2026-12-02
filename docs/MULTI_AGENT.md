@@ -3,7 +3,7 @@
 - **Purpose:** Let five AI agents work in parallel on Ruo AI without colliding. Canonical home for roles, ownership, handoffs and merge rules.
 - **Audience:** The owner and all AI agents.
 - **Status:** Draft
-- **Last updated:** 2026-11-26
+- **Last updated:** 2026-12-03
 - **Related docs:** [../AGENTS.md](../AGENTS.md), [../ROADMAP.md](../ROADMAP.md), [phases/PHASE-1-core-spine.md](phases/PHASE-1-core-spine.md), [PHASE-1-STATUS.md](PHASE-1-STATUS.md)
 
 This adds to [AGENTS.md](../AGENTS.md); it does not replace it. If they conflict, stop and ask the owner.
@@ -68,6 +68,14 @@ The Reviewer applies this checklist in depth; the Lead verifies the process item
 - Reviewer verdict comments start with `REVIEW VERDICT` and name the head sha reviewed.
 - Authors fix findings on the same branch and reply in the PR; a review is void after new commits (wait for a fresh verdict).
 - All agents share the owner's GitHub login, so GitHub "Approve" is not used; the `REVIEW VERDICT` comment is the authority.
+
+## Plugins and tools
+- **Any plugin or extension** (editor/CLI/agent plugin, MCP server, hook, skill package, e.g. "ponytail") **requires owner approval**; no agent installs, enables, or self-approves one. Never install anything without approval.
+- **Pinned source:** pin an exact source commit or version (no floating `latest`); record plugin name, pinned version/sha, source URL, and purpose. Upgrades are a new owner-approved change.
+- **Supply-chain audit before install:** the Reviewer audits the pinned artifact (code scan, provenance, maintainer, transitive deps, no network exfiltration) and records a verdict; a failed or skipped audit blocks install.
+- **No secrets access:** plugins never receive keys, tokens, `infra/.env`, keystores, or repo credentials; they run with least privilege and no read of `docs/status` secrets. Nothing leaves the agent's own worktree.
+- **Per-role mode:** each role runs a per-role mode (e.g. off/lite/full); mode is recorded in that role's `docs/status/<role>.md`. **Project rules outrank any plugin.** No plugin mode may weaken tests, trust-boundary validation, auth/security checks, error handling, storage/FFI/sync correctness, i18n resources, accessibility, docs/status updates, evidence, or interface completeness; no output in auth, storage, key handling, FFI, sync, or error-mapping code without full review. A `ponytail:` shortcut comment names its upgrade path and is listed in the agent's status file.
+- **Owner suggestion (not applied):** for the "ponytail" plugin, recommend `lite` for Backend, Rust and Android, and `off` for Lead and Reviewer; the owner decides. No plugin is installed or enabled by any agent.
 
 ## Escalate to the owner
 Locked-decision or contract changes, requirement conflicts, UNVERIFIED facts blocking work, anything that installs software, adds a permission or paid service, touches the phone destructively, or needs a v2 feature.
