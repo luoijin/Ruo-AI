@@ -1,17 +1,21 @@
 # Rust Status
 
-**Current Gate:** Gate 3A interface audit (baseline)
+**Current Gate:** Gate 3A condition remediation (Round 2)
 
 **Owner approvals (dated):** (see PHASE-1-STATUS.md)
+
+**Ponytail shortcuts:** none (no `ponytail:` comments in this work).
+
+**Local verification note:** this machine has no Perl, so the SQLCipher suite cannot build locally; plain-SQLite host tests only (`cargo test --all --no-default-features --features plain-sqlite-tests`). Encryption proof comes from the CI SQLCipher job — run id pasted in the PR description.
 
 ## Gate 3A condition audit (2026-11-26)
 
 | # | Condition | File | Test | Status |
 |---|---|---|---|---|
-| 1 | Idempotent client-generated conversation ids | core-rust/ruo_core/src/lib.rs:231 | integration_tests | partial |
-| 2 | client_msg_id as stream handle (stream_message/cancel_stream/callbacks) | core-rust/ruo_core/src/lib.rs:489,568 | integration_tests | done |
-| 3 | Sync scope: paged conversations newest first; bounded recent messages; deletions propagate; keyset pagination (updated_at,id) | core-rust/ruo_core/src/lib.rs:360-435 | integration_tests | partial |
-| 4 | clear_session + sign-out policy (wipe DB; key loss distinct error; no silent new DB) | core-rust/ruo_core/src/lib.rs:211 | integration_tests | partial |
+| 1 | Idempotent client-generated conversation ids | core-rust/ruo_core/src/lib.rs:232 | repeat_create_with_client_generated_id_is_idempotent; conversation_id_conflict_maps_to_conflict | done |
+| 2 | client_msg_id as stream handle (stream_message/cancel_stream/callbacks) | core-rust/ruo_core/src/lib.rs:490,569 | integration_tests | done |
+| 3 | Sync scope: paged conversations newest first; bounded recent messages; deletions propagate; keyset pagination (updated_at,id) | core-rust/ruo_core/src/lib.rs:361-436 | integration_tests | partial |
+| 4 | clear_session + sign-out policy (wipe DB; key loss distinct error; no silent new DB) | core-rust/ruo_core/src/lib.rs:211, db/repository.rs:16 | clear_session_cancels_active_stream_releases_slot_and_keeps_local_data; missing_key_for_existing_database_is_distinct_and_never_recreates_it; missing_key_never_creates_a_new_database_file | done |
 | 5 | CoreError.details never contains content/tokens/keys | core-rust/ruo_core/src/error.rs | integration_tests | partial |
 | 6 | Enums for role/status | core-rust/ruo_core/src/models.rs | compile | done |
 | 7 | UniFFI defaults for optional fields | core-rust/ruo_core/src/models.rs | compile | partial |
@@ -19,6 +23,6 @@
 | 9 | One active stream per conversation returns Conflict | core-rust/ruo_core/src/lib.rs:489 | integration_tests | partial |
 | 10 | Mid-stream retry: one user msg, replayed reply replaces partial | core-rust/ruo_core/src/net/sse.rs | integration_tests | partial |
 
-**Open PRs:** None
+**Open PRs:** PR1 (Gate 3A conditions 1 and 4) in progress
 **Blockers:** None
 **Requests to others:** Backend (sync shape); Android (integration notes)

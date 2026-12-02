@@ -14,13 +14,26 @@ pub struct DbHandle {
 
 impl DbHandle {
     pub fn open(path: &str, key: &[u8]) -> Result<Self, CoreError> {
+        let existed = Path::new(path).exists();
+        // An empty key means Android Keystore lost the wrapped key: report the
+        // distinct key-loss error before touching the file, never a fresh DB.
+        if key.is_empty() {
+            return Err(if existed {
+                CoreError::KeyUnavailable {
+                    details: "Database key is unavailable for the existing database".to_string(),
+                }
+            } else {
+                CoreError::InvalidKey {
+                    details: "Database key must contain 32 bytes".to_string(),
+                }
+            });
+        }
         if key.len() != 32 {
             return Err(CoreError::InvalidKey {
                 details: "Database key must contain 32 bytes".to_string(),
             });
         }
 
-        let existed = Path::new(path).exists();
         let mut conn = Connection::open(path).map_err(|_| CoreError::DatabaseCorrupt {
             details: "Unable to open the local database".to_string(),
         })?;
@@ -634,7 +647,7 @@ mod tests {
         ));
         assert!(matches!(
             DbHandle::open(db_path.to_str().unwrap(), &[]),
-            Err(CoreError::InvalidKey { .. })
+            Err(CoreError::KeyUnavailable { .. })
         ));
         assert!(!temp_dir.path().join("missing-key.db").exists());
     }
@@ -650,6 +663,50 @@ mod tests {
         let bytes = fs::read(&db_path).unwrap();
         assert!(bytes.len() >= 16);
         assert_eq!(&bytes[..16], b"SQLite format 3\0");
+    }
+
+    #[test]
+    fn missing_key_for_existing_database_is_distinct_and_never_recreates_it() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let db_path = temp_dir.path().join("key-loss.db");
+        let key = [0x42; 32];
+        {
+            let db = DbHandle::open(db_path.to_str().unwrap(), &key).unwrap();
+            db.create_conversation("conv-1", "Study", "en", false)
+                .unwrap();
+            db.save_draft("conv-1", "Draft bago mawala ang susi")
+                .unwrap();
+        }
+        let before = fs::read(&db_path).unwrap();
+
+        assert!(matches!(
+            DbHandle::open(db_path.to_str().unwrap(), &[]),
+            Err(CoreError::KeyUnavailable { .. })
+        ));
+        assert_eq!(fs::read(&db_path).unwrap(), before);
+        assert!(matches!(
+            DbHandle::open(db_path.to_str().unwrap(), &[0u8; 16]),
+            Err(CoreError::InvalidKey { .. })
+        ));
+        assert_eq!(fs::read(&db_path).unwrap(), before);
+
+        let db = DbHandle::open(db_path.to_str().unwrap(), &key).unwrap();
+        assert_eq!(
+            db.get_draft("conv-1").unwrap().as_deref(),
+            Some("Draft bago mawala ang susi")
+        );
+    }
+
+    #[test]
+    fn missing_key_never_creates_a_new_database_file() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let db_path = temp_dir.path().join("fresh-key-loss.db");
+
+        assert!(matches!(
+            DbHandle::open(db_path.to_str().unwrap(), &[]),
+            Err(CoreError::InvalidKey { .. })
+        ));
+        assert!(!db_path.exists());
     }
 
     #[test]
