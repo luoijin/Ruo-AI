@@ -114,8 +114,9 @@ impl DbHandle {
     }
 
     pub fn upsert_conversation(&self, conversation: &ConversationSummary) -> Result<(), CoreError> {
-        let conn = self.conn.lock().map_err(|_| internal_db_error())?;
-        conn.execute(
+        let mut conn = self.conn.lock().map_err(|_| internal_db_error())?;
+        let tx = conn.transaction().map_err(|_| internal_db_error())?;
+        tx.execute(
             r#"
             INSERT INTO local_conversations
                 (id, title, active_language, study_mode_default, created_at_ms, updated_at_ms, deleted_at_ms, updated_at_us)
@@ -148,7 +149,10 @@ impl DbHandle {
             ],
         )
         .map_err(|_| internal_db_error())?;
-        Ok(())
+        if conversation.deleted_at_ms.is_some() {
+            purge_conversation_data(&tx, &conversation.id)?;
+        }
+        tx.commit().map_err(|_| internal_db_error())
     }
 
     pub fn save_draft(&self, conversation_id: &str, text: &str) -> Result<(), CoreError> {
@@ -172,13 +176,15 @@ impl DbHandle {
         let now = chrono::Utc::now();
         let now_ms = now.timestamp_millis();
         let now_us = now.timestamp_micros();
-        let conn = self.conn.lock().map_err(|_| internal_db_error())?;
-        conn.execute(
+        let mut conn = self.conn.lock().map_err(|_| internal_db_error())?;
+        let tx = conn.transaction().map_err(|_| internal_db_error())?;
+        tx.execute(
             "UPDATE local_conversations SET deleted_at_ms = ?1, updated_at_ms = ?1, updated_at_us = ?2 WHERE id = ?3",
             params![now_ms, now_us, id],
         )
         .map_err(|_| internal_db_error())?;
-        Ok(())
+        purge_conversation_data(&tx, id)?;
+        tx.commit().map_err(|_| internal_db_error())
     }
 
     pub fn get_draft(&self, conversation_id: &str) -> Result<Option<String>, CoreError> {
@@ -554,6 +560,18 @@ fn ensure_conversation(tx: &Transaction<'_>, conversation_id: &str) -> Result<()
     Ok(())
 }
 
+fn purge_conversation_data(tx: &Transaction<'_>, conversation_id: &str) -> Result<(), CoreError> {
+    for statement in [
+        "DELETE FROM local_messages WHERE conversation_id = ?1",
+        "DELETE FROM local_drafts WHERE conversation_id = ?1",
+        "DELETE FROM local_outbox WHERE conversation_id = ?1",
+    ] {
+        tx.execute(statement, params![conversation_id])
+            .map_err(|_| internal_db_error())?;
+    }
+    Ok(())
+}
+
 fn insert_message(conn: &Connection, message: &LocalMessage) -> Result<(), CoreError> {
     conn.execute(
         r#"
@@ -707,6 +725,88 @@ mod tests {
             Err(CoreError::InvalidKey { .. })
         ));
         assert!(!db_path.exists());
+    }
+
+    fn seed_conversation_data(db: &DbHandle) {
+        db.create_conversation("conv-1", "Study", "en", false)
+            .unwrap();
+        db.insert_message(&sample_message("m1", "Unang tanong"))
+            .unwrap();
+        db.save_draft("conv-1", "Draft na dapat mawala").unwrap();
+        db.queue_message(&OutboundRequest {
+            client_msg_id: "out-1".to_string(),
+            conversation_id: "conv-1".to_string(),
+            content: "Naka-queue".to_string(),
+            parent_message_id: None,
+            attachment_ids: vec![],
+            intent: None,
+            study_mode: false,
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn local_delete_purges_messages_drafts_and_outbox_but_keeps_tombstone() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let path = temp_dir.path().join("delete_purge.db");
+        let db = DbHandle::open(path.to_str().unwrap(), &[0x42; 32]).unwrap();
+        seed_conversation_data(&db);
+
+        db.delete_conversation_local("conv-1").unwrap();
+
+        assert!(db
+            .list_messages("conv-1", 10, None, None)
+            .unwrap()
+            .is_empty());
+        assert!(db.get_draft("conv-1").unwrap().is_none());
+        assert!(db.outbox_state(None).unwrap().is_empty());
+        assert!(db
+            .list_conversations(None, 10, None, None, false)
+            .unwrap()
+            .is_empty());
+        assert_eq!(
+            db.list_conversations(None, 10, None, None, true)
+                .unwrap()
+                .len(),
+            1
+        );
+    }
+
+    #[test]
+    fn server_tombstone_upsert_purges_conversation_data() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let path = temp_dir.path().join("tombstone_purge.db");
+        let db = DbHandle::open(path.to_str().unwrap(), &[0x42; 32]).unwrap();
+        seed_conversation_data(&db);
+
+        db.upsert_conversation(&ConversationSummary {
+            id: "conv-1".to_string(),
+            title: "Study".to_string(),
+            active_language: "en".to_string(),
+            study_mode_default: false,
+            created_at_ms: 1,
+            updated_at_ms: 2,
+            updated_at_us: 2_000,
+            deleted_at_ms: Some(2),
+        })
+        .unwrap();
+
+        assert!(db
+            .list_messages("conv-1", 10, None, None)
+            .unwrap()
+            .is_empty());
+        assert!(db.get_draft("conv-1").unwrap().is_none());
+        assert!(db.outbox_state(None).unwrap().is_empty());
+        assert!(db
+            .list_conversations(None, 10, None, None, false)
+            .unwrap()
+            .is_empty());
+        assert_eq!(
+            db.list_conversations(None, 10, None, None, true)
+                .unwrap()
+                .len(),
+            1
+        );
     }
 
     #[test]

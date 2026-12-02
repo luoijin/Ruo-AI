@@ -14,7 +14,7 @@
 |---|---|---|---|---|
 | 1 | Idempotent client-generated conversation ids | core-rust/ruo_core/src/lib.rs:232 | repeat_create_with_client_generated_id_is_idempotent; conversation_id_conflict_maps_to_conflict | done |
 | 2 | client_msg_id as stream handle (stream_message/cancel_stream/callbacks) | core-rust/ruo_core/src/lib.rs:490,569 | integration_tests | done |
-| 3 | Sync scope: paged conversations newest first; bounded recent messages; deletions propagate; keyset pagination (updated_at,id) | core-rust/ruo_core/src/lib.rs:361-436 | integration_tests | partial |
+| 3 | Sync scope: paged conversations newest first; bounded recent messages; deletions propagate; keyset pagination (updated_at,id) | core-rust/ruo_core/src/db/repository.rs (purge_conversation_data), lib.rs sync_history | sync_history_walks_keyset_pages_and_purges_tombstoned_conversation_data; history_sync_requests_and_persists_server_tombstones; sync_history_respects_configured_offline_cache_bounds; local_delete_purges_messages_drafts_and_outbox_but_keeps_tombstone; server_tombstone_upsert_purges_conversation_data | done |
 | 4 | clear_session + sign-out policy (wipe DB; key loss distinct error; no silent new DB) | core-rust/ruo_core/src/lib.rs:211, db/repository.rs:16 | clear_session_cancels_active_stream_releases_slot_and_keeps_local_data; missing_key_for_existing_database_is_distinct_and_never_recreates_it; missing_key_never_creates_a_new_database_file | done |
 | 5 | CoreError.details never contains content/tokens/keys | core-rust/ruo_core/src/error.rs:63, lib.rs:738 | server_error_body_echo_is_never_returned_in_core_error; unauthorized_response_is_unauthenticated_without_server_body; rate_limited_and_internal_error_bodies_never_leak_into_details; sse::ignores_server_error_message_and_parses_only_machine_fields | done |
 | 6 | Enums for role/status | core-rust/ruo_core/src/models.rs | compile | done |
@@ -23,6 +23,6 @@
 | 9 | One active stream per conversation returns Conflict | core-rust/ruo_core/src/lib.rs:490 | stream_conflict_is_scoped_per_conversation_and_released_after_done; stream_cancel_notifies_listener_and_releases_conversation_slot | done |
 | 10 | Mid-stream retry: one user msg, replayed reply replaces partial | core-rust/ruo_core/src/net/sse.rs | integration_tests | partial |
 
-**Open PRs:** PR1 #13 (conditions 1 and 4) awaiting Reviewer verdict; PR2 (conditions 5, 8, 9) prepared locally, opens after PR1 merges
+**Open PRs:** PR1 #13 (conditions 1 and 4) awaiting Reviewer verdict; PR2 (conditions 5, 8, 9) and PR3 (condition 3) prepared locally, each opens after the previous merges
 **Blockers:** None
-**Requests to others:** Reviewer: PR13 verdict; Backend (sync shape, already recorded in API_CONTRACT); Android (integration notes)
+**Requests to others:** Reviewer: PR13 verdict on head 1814360; Backend (sync shape, already recorded in API_CONTRACT); Android (integration notes)

@@ -1755,6 +1755,162 @@ mod tests {
         server_task.abort();
     }
 
+    #[tokio::test]
+    async fn sync_history_walks_keyset_pages_and_purges_tombstoned_conversation_data() {
+        use std::collections::HashMap;
+
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let requests_route = Arc::clone(&requests);
+        let conversations = warp::path!("v1" / "conversations")
+            .and(warp::get())
+            .and(warp::query::<HashMap<String, String>>())
+            .map(move |query: HashMap<String, String>| {
+                let before_updated_at = query.get("before_updated_at").cloned();
+                let before_id = query.get("before_id").cloned();
+                requests_route
+                    .lock()
+                    .unwrap()
+                    .push((before_updated_at.clone(), before_id.clone()));
+                if before_updated_at.is_none() {
+                    warp::reply::json(&json!([
+                        {
+                            "id": "c-new",
+                            "title": "New",
+                            "active_language": "en",
+                            "study_mode_default": false,
+                            "created_at": "2026-01-01T00:00:00Z",
+                            "updated_at": "2026-01-03T00:00:00Z",
+                            "deleted_at": null
+                        },
+                        {
+                            "id": "c-old",
+                            "title": "Old",
+                            "active_language": "en",
+                            "study_mode_default": false,
+                            "created_at": "2026-01-01T00:00:00Z",
+                            "updated_at": "2026-01-02T00:00:00Z",
+                            "deleted_at": null
+                        }
+                    ]))
+                } else {
+                    warp::reply::json(&json!([
+                        {
+                            "id": "c-tomb",
+                            "title": "Gone",
+                            "active_language": "en",
+                            "study_mode_default": false,
+                            "created_at": "2026-01-01T00:00:00Z",
+                            "updated_at": "2026-01-01T00:00:00Z",
+                            "deleted_at": "2026-01-04T00:00:00Z"
+                        }
+                    ]))
+                }
+            });
+        let messages = warp::path!("v1" / "conversations" / String / "messages")
+            .and(warp::get())
+            .map(|_| warp::reply::json(&json!([])));
+        let (address, server) =
+            warp::serve(conversations.or(messages)).bind_ephemeral(([127, 0, 0, 1], 0));
+        let server_task = tokio::spawn(server);
+        let temp_dir = tempfile::tempdir().unwrap();
+        let db_file = temp_dir.path().join("keyset_walk.db");
+        let core = RuoCore::open(db_file.to_str().unwrap().to_string(), vec![0x42; 32]).unwrap();
+        core.db
+            .create_conversation("c-tomb", "Gone", "en", false)
+            .unwrap();
+        core.db
+            .insert_message(&LocalMessage {
+                id: "m-tomb".to_string(),
+                server_id: None,
+                conversation_id: "c-tomb".to_string(),
+                client_msg_id: Some("m-tomb".to_string()),
+                role: MessageRole::User,
+                content_md: "lihim na tanong".to_string(),
+                status: LocalMessageStatus::Sent,
+                citations_json: None,
+                parent_message_id: None,
+                created_at_ms: 1,
+                created_at_us: 1_000,
+            })
+            .unwrap();
+        core.db
+            .save_draft("c-tomb", "draft na dapat mawala")
+            .unwrap();
+        core.db
+            .queue_message(&OutboundRequest {
+                client_msg_id: "out-tomb".to_string(),
+                conversation_id: "c-tomb".to_string(),
+                content: "naka-queue".to_string(),
+                parent_message_id: None,
+                attachment_ids: vec![],
+                intent: None,
+                study_mode: false,
+            })
+            .unwrap();
+        core.set_session("test-token".to_string(), format!("http://{address}"), true)
+            .unwrap();
+        let listener = Arc::new(RecordingSyncListener {
+            completed: AtomicBool::new(false),
+            error_code: Mutex::new(None),
+        });
+
+        core.sync_history(
+            HistorySyncConfig {
+                conversation_page_size: 2,
+                message_page_size: 10,
+                offline_recent_conversations: 10,
+                offline_recent_messages_per_conversation: 10,
+            },
+            listener.clone(),
+        )
+        .unwrap();
+        for _ in 0..50 {
+            if listener.completed.load(Ordering::SeqCst)
+                || listener.error_code.lock().unwrap().is_some()
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+
+        assert!(listener.completed.load(Ordering::SeqCst));
+        assert!(listener.error_code.lock().unwrap().is_none());
+        let recorded = requests.lock().unwrap().clone();
+        assert_eq!(recorded.len(), 2, "expected exactly two conversation pages");
+        assert_eq!(recorded[0], (None, None));
+        assert_eq!(
+            recorded[1],
+            (
+                Some("2026-01-02T00:00:00.000000Z".to_string()),
+                Some("c-old".to_string())
+            )
+        );
+
+        let visible = core.list_conversations(None, 10, None, None).unwrap();
+        assert_eq!(
+            visible
+                .iter()
+                .map(|conversation| conversation.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["c-new", "c-old"]
+        );
+        let all = core
+            .db
+            .list_conversations(None, 10, None, None, true)
+            .unwrap();
+        assert!(all.iter().any(|conversation| {
+            conversation.id == "c-tomb" && conversation.deleted_at_ms.is_some()
+        }));
+        assert!(core
+            .db
+            .list_messages("c-tomb", 10, None, None)
+            .unwrap()
+            .is_empty());
+        assert!(core.db.get_draft("c-tomb").unwrap().is_none());
+        assert!(core.db.outbox_state(None).unwrap().is_empty());
+        server_task.abort();
+    }
+
     #[test]
     fn sync_configuration_rejects_zero_offline_cache_bounds() {
         let config = HistorySyncConfig {
