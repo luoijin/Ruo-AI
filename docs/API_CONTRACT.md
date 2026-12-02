@@ -69,7 +69,7 @@ data: {"code":"RATE_LIMIT_EXCEEDED","message":"...","retryable":true,"retry_afte
 ```
 Numbers above are illustrative payload examples, not limits. The `fallback` flag is set when a lighter model was used ([AI_PIPELINE](AI_PIPELINE.md)).
 
-`usage` in `done`: `usage` is present on first completion (`replayed=false`); replayed `done` (`replayed=true`, `finish_reason="stop"`) omits `usage`. A replayed stream is `meta` + one full `delta` + `done`; no second user row is created. No zero/placeholder `usage` is sent on replays.
+`usage` in `done`: `usage` is present on first completion (`replayed=false`) when a provider reply was generated; replayed `done` (`replayed=true`, `finish_reason="stop"`) omits `usage`, and the safety-moderation completion (`model="safety_moderation"`, no provider tokens) also omits `usage`. Clients must tolerate `usage` being absent. A replayed stream is `meta` + one full `delta` + `done`; no second user row is created. No zero/placeholder `usage` is sent on replays.
 
 ## Errors [v1]
 Problem-details object (type, title, status, detail) plus a machine-readable `code` and a `request_id`. Content type `application/problem+json`.
@@ -86,7 +86,7 @@ SSE `error` events carry `{"code","message","retryable","retry_after_sec"}` (`re
 
 Additionally, any backend `AppException.code` raised mid-stream is passed through as the SSE `code` with `retryable = code != "QUOTA_EXCEEDED"` and `retry_after_sec` from the error extra (currently `AI_PROVIDER_ERROR`, `AI_PROVIDER_UNAVAILABLE`, `PROVIDER_KEY_MISSING` from `GeminiProvider`); clients must tolerate unknown codes (map to `INTERNAL`).
 
-Client mapping (backend code -> `CoreError`, `docs/RUST_CORE.md`): `RATE_LIMIT_EXCEEDED` -> `RATE_LIMITED`; `QUOTA_EXCEEDED` stays `QUOTA_EXCEEDED`. Non-SSE HTTP failures use problem-details codes (e.g. `UNAUTHENTICATED`, `CONVERSATION_ID_CONFLICT`, `INVALID_CURSOR`, `VALIDATION`), distinct from the SSE list above.
+Client mapping (backend code -> `CoreError`, `docs/RUST_CORE.md`): `RATE_LIMIT_EXCEEDED` -> `RATE_LIMITED`; `QUOTA_EXCEEDED` stays `QUOTA_EXCEEDED`. Non-SSE HTTP failures use problem-details codes (e.g. `UNAUTHORIZED`, `INVALID_TOKEN`, `INVALID_REFRESH_TOKEN`, `TOKEN_EXPIRED`, `TOKEN_REVOKED`, `CONVERSATION_ID_CONFLICT`, `INVALID_CURSOR`, HTTP 422 problem details), distinct from the SSE list above; the Rust client normalizes auth failures to `UNAUTHENTICATED`.
 
 ## Idempotency [v1]
 `messages.client_msg_id` is unique. The client-generated `client_msg_id` identifies the send and is the client-side stream handle; database `messages.id` values are server IDs and are returned separately as `user_message_id` and `assistant_message_id`. An assistant row uses `asst_{client_msg_id}` as its unique client idempotency key.
