@@ -18,6 +18,7 @@ Every merged change updates this file under `[Unreleased]`.
 
 ## [Unreleased]
 ### Added
+- Docs (Round 2): `docs/PHASE-1-STATUS.md` rebuilt from reality (origin/main sha, merged-PR + REVIEW VERDICT audit, CI run ids, per-gate status, corrected `7d37f43`/`2cdae61`/`ac7a8ad` forensics, verified Gemini `x-goog-api-key` + Gradle 9.5.0 + Target SDK 36 with sources, owner decision sheet); process-break + adopted merge rule + recorded owner decisions 2026-12-03 + CI diagnosis; `docs/MULTI_AGENT.md` "Plugins and tools"; `docs/API_CONTRACT.md` reconciles PR #12's 6 mismatches + `RATE_LIMIT_EXCEEDED`->`RATE_LIMITED` mapping.
 - Backend foundation in `ai-service`: FastAPI modular monolith with health check, problem-details error handler, structured logging, and configuration via environment variables.
 - Alembic database schema migrations for `users`, `invites`, `email_otps`, `refresh_tokens`, `conversations`, `messages` (unique `client_msg_id`), and `usage_logs`.
 - Beta invite gate and CLI management script (`scripts/manage_invites.py`).

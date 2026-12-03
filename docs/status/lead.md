@@ -1,30 +1,24 @@
 # Lead Status
 
-**Current Gate:** Gate 3B (Rust/Kotlin bridge on-device tests) — in progress
+**Current Gate:** Gate 4A (app-shell signing + device validation in progress); Gate 1/2/3A/3B complete. Round 2 (2026-12-03).
 
-**Owner approvals (dated, quoted):**
-- 2026-11-25: ADR-0009 (UniFFI 0.32.2) accepted
-- 2026-11-25: ADR-0010 (SQLCipher Android build) accepted
-- 2026-11-25: Gate 2 SQLCipher/UniFFI Android spike accepted
-- 2026-11-25: Gate 3A interface proposal approved WITH conditions:
-  - 7 must-fix: idempotent conversation create with client-generated id; message_id means client_msg_id; sync scope with keyset pagination and deletions; clear_session and sign-out policy; key-loss recovery and backup exclusion; error details never contain content/tokens/keys; enums for role/status
-  - 4 should-fix: UniFFI defaults, https enforcement, one active stream per conversation, Phase 1 edits server-first
-- 2026-11-25: `android.permission.INTERNET` approved
-- 2026-11-25: One-time uninstall of `io.luoijin.ruo.debug` and its test package allowed on a signature mismatch
-- 2026-11-26: Gate 3B on-device tests passed but the report was lost: recorded as "owner-reported, evidence pending"
+**Branch:** `agent/lead/round2-docs` from `origin/main` @ 5eb726c; worktree `C:\Github\ruo-ai-wt\lead`. Stale `agent/lead/status-docs` left intact.
 
-**Open PRs:** PR #5 "feat(android): implement Phase 1 Rust bridge" — MERGED
+**Owner approvals (dated, quoted):** see `docs/PHASE-1-STATUS.md` (carried forward). No new approvals received Round 2; Gate 4A NOT approved; no plugin approved.
 
-**Blockers board:**
-- Gate 3B device evidence lost — REQUEST to Android: rerun instrumentation tests from PR #5 artifacts and record results (evidence pending)
+**Round 2 work:**
+- **Task 1:** `docs/PHASE-1-STATUS.md` rebuilt from reality: origin/main sha; every merged PR since Gate 2 (#3-#12; #4-#12 post-Gate-2) number/title/merged-by(luoijin, Anne Loraine)/date; **REVIEW VERDICT check** (no `REVIEW VERDICT`, 0 GitHub reviews; PR #10/#12 have owner comments, no verdicts; verified `gh pr view --json comments,reviews`); PR #1/#11 closed-not-merged; CI run ids on main (success list + 1 pre-PR failure 45325300082); per-gate done/partial/missing; process-break; forensic correction.
+- **Forensic re-check by CONTENT:** `7d37f43` + `2cdae61` **ON main** (PR #4/#5 merge commits, ancestor=true); `ac7a8ad` not a history entry but tree == `7d37f43^{tree}` (1746fcd4…), PR #4 MERGED → **content on main**; earlier claim corrected.
+- **Task 2:** process break on blockers board + proposed rule: **owner does not merge; Lead merges after verdict.**
+- **Task 3 (docs PR, this PR):** fixed Backend PR #12's **6 mismatches** in `docs/API_CONTRACT.md` + documented **backend `RATE_LIMIT_EXCEEDED` -> client `RATE_LIMITED`; `QUOTA_EXCEEDED` stays** in `docs/RUST_CORE.md` (verified `CoreError::from_code`); SSE error codes + retryable; `usage` on first `done`, omitted on replay; `content_md` vs `content`; `MessageItem` fields; conversation defaults `"Bagong Pag-uusap"/"en"/false`. Docs only.
+- **Task 4:** `docs/MULTI_AGENT.md` + "Plugins and tools" (owner approval, pinned source, Reviewer supply-chain audit, no secrets, per-role mode; project rules outrank; ponytail `lite` Backend/Rust/Android + `off` Lead/Reviewer suggestion; nothing installed).
+- **Task 5 (UNVERIFIED → verified, official + date):** Gemini `x-goog-api-key` (ai.google.dev, 2026-12-03); Gradle **9.5.0** (gradle.org + GitHub release 2026-04-28; pinned in CI; **no `android/gradlew`, no local gradle**; stale claim corrected); **Target SDK 36** (developer.android.com Play requirements, updated 2026-12-01; targetSdk=36). **Gradle download violation answered** (no agent downloads; CI-only; owner decision).
+- **Task 6:** decision sheet (a)-(f) in `docs/PHASE-1-STATUS.md` (≤20 lines) + report.
 
-**Gate 4A PLAN (docs only, waiting for owner approval):**
-- (a) Stable debug signing key via GitHub Actions secret: owner generates dedicated CI keystore outside repo with JDK keytool, registers SHA-1 for Android OAuth client `io.luoijin.ruo.debug`, base64-encodes keystore into secret; workflow decodes into `RUNNER_TEMP`, configures only `debug` build type, verifies fingerprint, deletes temp after staging
-- (b) Google OAuth clients: Android client for `io.luoijin.ruo.debug` with debug SHA-1; Web client whose ID backend verifies as `GOOGLE_CLIENT_ID`; under Play App Signing, release key fingerprint differs
-- (c) CI speed-ups: cache Rust/NDK/OpenSSL and Gradle; skip Android job on docs-only changes
-- (d) Local Gradle wrapper: `android/gradlew` exists; Android agent can run `./gradlew :app:assembleDebug` locally. Ask owner before downloading additional tools.
+**Needs Reviewer:** this PR requires `REVIEW VERDICT` APPROVE for head sha before merge (merge rule). **UNVERIFIED remains:** retrospective review findings on merged PRs; Rust freeze reconciliation; Gate 4A owner inputs; no live API/Gradle/device runs (no installs/downloads).
 
-**Next steps:**
-- Owner to approve Gate 4A
-- After Gate 4A: Android Compose screens can start
-- Reconcile contract-gaps PR for message `content` field and mid-stream retry semantics
+**Blockers board:** see PHASE-1-STATUS. **Requests to others:** Reviewer retrospective review of PRs #2-#10/#12; Rust reconcile freeze (e); Android Gate 4A owner inputs (d).
+
+**Next steps:** fresh Reviewer verdict at new head (template incl. could-not-verify; PR #14 needs redo) + CI green → merge per adopted rule; no plugin installs.
+
+**Owner decisions 2026-12-03 recorded:** merge rule; (a) Gate 3B re-run approved; (b) Gradle wrapper PR approved w/ checksums → **Request to Android**; (c) Backend live latency test approved after sync endpoints, ≤10 calls/dedicated dev key/timings only/key removed → **Request to Backend**; (d) Gate 4A not approved; (e) Rust freeze not approved; (f) plugin wait Reviewer audit. **Requests to others:** Reviewer review **PR #13 FIRST** (Rust blocked); Rust reconcile freeze (e); Android Gate 4A steps (d) + wrapper checksum PR (b); Backend latency test after sync (c).

@@ -3,7 +3,7 @@
 - **Purpose:** Let five AI agents work in parallel on Ruo AI without colliding. Canonical home for roles, ownership, handoffs and merge rules.
 - **Audience:** The owner and all AI agents.
 - **Status:** Draft
-- **Last updated:** 2026-11-26
+- **Last updated:** 2026-12-03
 - **Related docs:** [../AGENTS.md](../AGENTS.md), [../ROADMAP.md](../ROADMAP.md), [phases/PHASE-1-core-spine.md](phases/PHASE-1-core-spine.md), [PHASE-1-STATUS.md](PHASE-1-STATUS.md)
 
 This adds to [AGENTS.md](../AGENTS.md); it does not replace it. If they conflict, stop and ask the owner.
@@ -25,7 +25,7 @@ Each agent also owns its own `docs/status/<role>.md`. Editing outside your paths
 - Worktrees: `C:\Github\ruo-ai-wt\lead` (agent/lead/...), `C:\Github\ruo-ai-wt\backend` (agent/backend/...), `C:\Github\ruo-ai-wt\rust` (agent/rust/...), `C:\Github\ruo-ai-wt\android` (agent/android/...), `C:\Github\ruo-ai-wt\review` (agent/review/...). The Reviewer may `git switch --detach origin/<branch>` inside its own review worktree to inspect PR branches; no other agent may switch branches.
 - **Session start check:** every agent must confirm `git rev-parse --show-toplevel` is its own worktree and `git branch --show-current` starts with `agent/<role>/`. The worktree path and branch must match the role. Never run `git stash`, `git reset --hard`, `git clean`, or `git switch`/`checkout` to a branch that is not yours in a shared folder. When free-tier allowances are limited, run agents in priority order (Lead first to unblock merges). Commit after every finished step.
 - Rebase on `main` before opening a PR. Never force-push `main`. Never rewrite another agent's branch.
-- **Only the Lead merges**, squash, after (a) CI is green, (b) the Reviewer's latest `REVIEW VERDICT` comment for the PR's head commit is APPROVE, (c) the Lead's process checks pass, and (d) any gate-level owner approval is recorded. A review is void after new commits. The Reviewer never merges, closes PRs or pushes to other agents' branches.
+- **Merge rule:** a PR may be merged (squash), **by the Lead or by the owner**, only if the PR page shows **(a) all required checks green on the PR page — OR the PR is docs-only and CI is intentionally skipped** (`.github/workflows/ci.yml` triggers on `pull_request`→`main` + `push`→`main` with **no `paths-ignore`/`branches-ignore`, no `workflow_dispatch`, no trigger/job-level `if` — docs-only PRs still run full CI; the intentional-skip branch is currently NOT exercised; "no checks reported" is NOT a green skip; transient "not yet scheduled" is not a pass) **and (b) a `REVIEW VERDICT: APPROVE` comment that names the current head sha**. The verdict comment must include the template: `REVIEW VERDICT`, `head sha`, evidence checked, **could-not-verify**; a verdict missing these fields is not valid and the Reviewer redoes it. A review is **void after new commits** (merge only at the named sha; re-verify checks + verdict after any push). An agent cannot merge on another party's behalf or on a report of green/verdict it cannot see on the PR page; the Lead still owns process checks (commit identity, changelog line, status files, approvals) and gate-level owner approval. The Reviewer never merges, closes PRs or pushes to other agents' branches. Owner-set process-break decision 2026-12-03 supersedes earlier "only the Lead merges" wording.
 
 ## Status files (resume point after quota cut-offs)
 - `docs/status/<role>.md`, written by that role: current task, branch/PR, what is verified and **where** (host, Postgres, CI, device), what is UNVERIFIED, blockers, and `## Requests to others`.
@@ -68,6 +68,14 @@ The Reviewer applies this checklist in depth; the Lead verifies the process item
 - Reviewer verdict comments start with `REVIEW VERDICT` and name the head sha reviewed.
 - Authors fix findings on the same branch and reply in the PR; a review is void after new commits (wait for a fresh verdict).
 - All agents share the owner's GitHub login, so GitHub "Approve" is not used; the `REVIEW VERDICT` comment is the authority.
+
+## Plugins and tools
+- **Any plugin or extension** (editor/CLI/agent plugin, MCP server, hook, skill package, e.g. "ponytail") **requires owner approval**; no agent installs, enables, or self-approves one. Never install anything without approval.
+- **Pinned source:** pin an exact source commit or version (no floating `latest`); record plugin name, pinned version/sha, source URL, and purpose. Upgrades are a new owner-approved change.
+- **Supply-chain audit before install:** the Reviewer audits the pinned artifact (code scan, provenance, maintainer, transitive deps, no network exfiltration) and records a verdict; a failed or skipped audit blocks install.
+- **No secrets access:** plugins never receive keys, tokens, `infra/.env`, keystores, or repo credentials; they run with least privilege and no read of `docs/status` secrets. Nothing leaves the agent's own worktree.
+- **Per-role mode:** each role runs a per-role mode (e.g. off/lite/full); mode is recorded in that role's `docs/status/<role>.md`. **Project rules outrank any plugin.** No plugin mode may weaken tests, trust-boundary validation, auth/security checks, error handling, storage/FFI/sync correctness, i18n resources, accessibility, docs/status updates, evidence, or interface completeness; no output in auth, storage, key handling, FFI, sync, or error-mapping code without full review. A `ponytail:` shortcut comment names its upgrade path and is listed in the agent's status file.
+- **Owner suggestion (not applied):** for the "ponytail" plugin, recommend `lite` for Backend, Rust and Android, and `off` for Lead and Reviewer; the owner decides. No plugin is installed or enabled by any agent.
 
 ## Escalate to the owner
 Locked-decision or contract changes, requirement conflicts, UNVERIFIED facts blocking work, anything that installs software, adds a permission or paid service, touches the phone destructively, or needs a v2 feature.
