@@ -1147,11 +1147,19 @@ fn retryable_stream_error(error: &CoreError) -> bool {
             retryable: true,
             ..
         } | CoreError::RateLimited { .. }
+            | CoreError::StreamBusy { .. }
     )
 }
 
 fn retry_delay(policy: &BackoffPolicy, failures: u32, error: &CoreError) -> Duration {
     if let CoreError::RateLimited {
+        retry_after_sec: Some(secs),
+        ..
+    } = error
+    {
+        return Duration::from_secs(*secs);
+    }
+    if let CoreError::StreamBusy {
         retry_after_sec: Some(secs),
         ..
     } = error
@@ -2500,8 +2508,8 @@ mod tests {
         }
         assert_eq!(
             listener.error_code.lock().unwrap().as_deref(),
-            Some("RATE_LIMITED"),
-            "exhausted STREAM_IN_PROGRESS retries must surface RATE_LIMITED"
+            Some("STREAM_BUSY"),
+            "exhausted STREAM_IN_PROGRESS retries must surface STREAM_BUSY"
         );
         assert!(!listener.done.load(Ordering::SeqCst));
         assert_eq!(

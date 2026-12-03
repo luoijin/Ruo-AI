@@ -17,6 +17,12 @@ pub enum CoreError {
         retry_after_sec: Option<u64>,
     },
 
+    #[error("The original stream is still in progress")]
+    StreamBusy {
+        details: String,
+        retry_after_sec: Option<u64>,
+    },
+
     #[error("Network request failed")]
     Network {
         details: String,
@@ -70,7 +76,11 @@ impl CoreError {
                 details: DETAILS.to_string(),
                 retry_after_sec,
             },
-            "RATE_LIMITED" | "RATE_LIMIT_EXCEEDED" | "STREAM_IN_PROGRESS" => Self::RateLimited {
+            "RATE_LIMITED" | "RATE_LIMIT_EXCEEDED" => Self::RateLimited {
+                details: DETAILS.to_string(),
+                retry_after_sec,
+            },
+            "STREAM_IN_PROGRESS" => Self::StreamBusy {
                 details: DETAILS.to_string(),
                 retry_after_sec,
             },
@@ -99,6 +109,7 @@ impl CoreError {
             Self::Unauthenticated { .. } => "UNAUTHENTICATED",
             Self::QuotaExceeded { .. } => "QUOTA_EXCEEDED",
             Self::RateLimited { .. } => "RATE_LIMITED",
+            Self::StreamBusy { .. } => "STREAM_BUSY",
             Self::Network { .. } => "NETWORK",
             Self::Cancelled { .. } => "CANCELLED",
             Self::Validation { .. } => "VALIDATION",
@@ -115,7 +126,7 @@ impl CoreError {
 
     pub fn retryable(&self) -> bool {
         match self {
-            Self::RateLimited { .. } => true,
+            Self::RateLimited { .. } | Self::StreamBusy { .. } => true,
             Self::Network { retryable, .. } | Self::Internal { retryable, .. } => *retryable,
             Self::Unauthenticated { .. }
             | Self::QuotaExceeded { .. }
@@ -137,6 +148,9 @@ impl CoreError {
                 retry_after_sec, ..
             }
             | Self::RateLimited {
+                retry_after_sec, ..
+            }
+            | Self::StreamBusy {
                 retry_after_sec, ..
             }
             | Self::Network {
@@ -167,16 +181,17 @@ mod tests {
     }
 
     #[test]
-    fn stream_in_progress_maps_to_retryable_rate_limited_with_retry_after() {
+    fn stream_in_progress_maps_to_retryable_stream_busy_with_retry_after() {
         let error = CoreError::from_code("STREAM_IN_PROGRESS", true, Some(1));
         assert!(matches!(
             error,
-            CoreError::RateLimited {
+            CoreError::StreamBusy {
                 retry_after_sec: Some(1),
                 ..
             }
         ));
         assert!(error.retryable());
-        assert_eq!(error.code(), "RATE_LIMITED");
+        assert_eq!(error.code(), "STREAM_BUSY");
+        assert_eq!(error.retry_after_sec(), Some(1));
     }
 }
