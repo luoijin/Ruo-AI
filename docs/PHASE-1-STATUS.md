@@ -9,12 +9,12 @@ Rule: order = foundation/security first, then PRs with complete verdicts oldest 
 | # | PR | Role | Depends on | Checks on current head sha | Latest REVIEW VERDICT (sha it names) | Ready? |
 |---|----|------|-----------|---------------------------|--------------------------------------|--------|
 | 1 | https://github.com/luoijin/Ruo-AI/pull/13 `feat(rust): Gate 3A conditions 1 and 4` | Rust | none (base 5eb726c) | **green 1814360** (run 46939665238, 4/4) | **APPROVE @ 1814360** (corrected 2026-12-03; prior verdict named `75497c1`/"need to fetch" and falsely claimed HTTPS via docs) | **MERGED** 2026-12-03 → `7ac5c8a` |
-| 2 | https://github.com/luoijin/Ruo-AI/pull/15 `chore(android): add Gradle 9.5.0 wrapper` | Android | none (base main) | run 47086085714: 3 pass, Rust Core SQLCipher **pending** @ `f428ad3` | none yet | **no** (no verdict + pending check) |
+| 2 | https://github.com/luoijin/Ruo-AI/pull/15 `chore(android): add Gradle 9.5.0 wrapper` | Android | none (base main) | **green `f428ad3`** (run 47086085714, 4/4) | **APPROVE @ `f428ad3`** (2026-12-03) | **MERGED** 2026-12-03 → `8ec6d4f` |
 | 3 | Rust stacked: `agent/rust/gate3a-pr2-errors-streams`, `-pr3-sync`, `-pr4-retry`, `-pr5-android-docs`, `-pr6-uniffi-defaults` | Rust | parent PR #13 (merged) then chained | branches exist; no PRs opened | n/a | **blocked** (open PR + verdict needed; each waits for parent) |
 | 4 | This docs PR (`agent/lead/round4-merge-queue`) | Lead | none | re-verified on current head | pending fresh verdict | **no** (pending verdict) |
 
 ## Repo state (verified 2026-12-03, Lead; not trusting owner report)
-- **Round 4 update:** `origin/main` = **`7ac5c8aee54511e16e1b4910d50e683f3bbcd507`** (`feat(rust): Gate 3A conditions 1 and 4 (#13)`), after PR #13 merge; earlier PR #14 → `e920128`. Post-merge CI on `main` re-checked below.
+- **Round 4 update:** `origin/main` = **`8ec6d4fa44916a143915a6e69797b154240d76a2`** (`chore(android): add Gradle 9.5.0 wrapper (#15)`), after PRs #13 (`7ac5c8a`) and #15; earlier PR #14 → `e920128`. Post-merge CI on `main` re-checked below.
 - **Round 2 snapshot (superseded):** `origin/main` was `5eb726c47703ba565512d0d2fb8601935416096a` (`test(backend): pin mid-stream replay shape and concurrent-send idempotency (#12)`).
 - Owner-reported "all open PRs merged to main; CI passed" **NOT fully confirmed**: `gh pr list --state all` shows merged PRs #2-#10 + #12; **PR #1 and PR #11 CLOSED (not merged)**; **PR #13 OPEN (2026-12-02, agent/rust/gate3a-pr1-ids-keys-session, `feat(rust): Gate 3A conditions 1 and 4 - idempotent ids, key-loss error, clear_session policy`, not merged; origin/main sha unchanged; outside Round 2 scope; needs Reviewer verdict + Lead merge)**. Every merged PR's CI run on `main` is `success`.
 - **CI runs on `main` (`gh run list --branch main`, 2026-12-03):** success 45832207568 (#12, 5eb726c, 2026-11-26T13:45Z); success 45811163025 (#10, 4df3e2b, 11:30Z); success 45806735603 (#9, 836146b, 11:01Z); success 45708958146 (#8, 8da164c); success 45699631816 (#6, 668ef37); success 45689180919 (#7, 9da9b6c); success 45648146884 (#5, 2cdae61); success 45609745229 (#4, 7d37f43); success 45601510950 (#3, f45aa88); success 45573856722 (#2, cfa00a7); success 45338502207; **failure 45325300082 (Initialize Phase 1, 2026-11-24, pre-PR #1)**. Run ids cited inside docs (e.g. 45588157467, 45599927769, 45807740119, 45828281894) are not all in `main`-push listing; marked as cited where used. Full GitHub repo URL prefix for runs: https://github.com/luoijin/Ruo-AI/actions/runs/ (links in PR bodies). PR links: https://github.com/luoijin/Ruo-AI/pull/N.
@@ -62,7 +62,7 @@ Earlier recorded: "7d37f43, 2cdae61, ac7a8ad NOT on main". Now on `origin/main`,
 
 ## Open PRs
 - **PR #13: MERGED 2026-12-03** (squash → `7ac5c8a`) after corrected `REVIEW VERDICT: APPROVE` naming current head `1814360` and 4/4 green at that sha (run 46939665238).
-- **PR #15 OPEN** `chore(android): add Gradle 9.5.0 wrapper` (agent/android/gradle-wrapper, `f428ad3`); no Reviewer verdict yet; run 47086085714 3/4 pass (Rust Core SQLCipher pending). See merge queue.
+- **PR #15: MERGED 2026-12-03** (squash → `8ec6d4f`) after `REVIEW VERDICT: APPROVE @ f428ad3` (run 47086085714, 4/4).
 - This docs PR (branch `agent/lead/round4-merge-queue`) pending a fresh Reviewer `REVIEW VERDICT: APPROVE` for its current head sha before Lead merges.
 
 ## Blockers board
