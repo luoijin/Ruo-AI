@@ -2349,4 +2349,166 @@ mod tests {
         assert_eq!(assistants[0].status, LocalMessageStatus::Sent);
         server_task.abort();
     }
+
+    #[tokio::test]
+    async fn stream_in_progress_waits_retry_after_then_completes_with_one_message_pair() {
+        let attempts = Arc::new(AtomicU32::new(0));
+        let attempt_times = Arc::new(Mutex::new(Vec::<std::time::Instant>::new()));
+        let attempts_route = Arc::clone(&attempts);
+        let attempt_times_route = Arc::clone(&attempt_times);
+        let route = warp::path!("v1" / "conversations" / String / "messages")
+            .and(warp::post())
+            .and(warp::body::json::<Value>())
+            .map(move |_conversation_id: String, body: Value| {
+                let client_msg_id = body["client_msg_id"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_string();
+                let attempt = attempts_route.fetch_add(1, Ordering::SeqCst);
+                attempt_times_route
+                    .lock()
+                    .unwrap()
+                    .push(std::time::Instant::now());
+                let stream = async_stream::stream! {
+                    if attempt == 0 {
+                        yield Ok::<_, warp::Error>(warp::sse::Event::default().event("error").data(
+                            r#"{"code":"STREAM_IN_PROGRESS","message":"The original request is still in progress.","retryable":true,"retry_after_sec":1}"#,
+                        ));
+                    } else {
+                        yield Ok::<_, warp::Error>(warp::sse::Event::default().event("meta").data(
+                            format!(r#"{{"client_msg_id":"{client_msg_id}","user_message_id":"user-{client_msg_id}","assistant_message_id":"assistant-{client_msg_id}","replayed":true}}"#),
+                        ));
+                        yield Ok::<_, warp::Error>(warp::sse::Event::default().event("delta").data(
+                            r#"{"text":"Kumusta, paano ka na?"}"#,
+                        ));
+                        yield Ok::<_, warp::Error>(warp::sse::Event::default().event("done").data(
+                            format!(r#"{{"assistant_message_id":"assistant-{client_msg_id}","replayed":true}}"#),
+                        ));
+                    }
+                };
+                warp::sse::reply(warp::sse::keep_alive().stream(stream))
+            });
+        let (address, server) = warp::serve(route).bind_ephemeral(([127, 0, 0, 1], 0));
+        let server_task = tokio::spawn(server);
+        let temp_dir = tempfile::tempdir().unwrap();
+        let db_file = temp_dir.path().join("stream_in_progress.db");
+        let core = RuoCore::open(db_file.to_str().unwrap().to_string(), vec![0x42; 32]).unwrap();
+        core.db
+            .create_conversation("conv-1", "Study", "en", false)
+            .unwrap();
+        core.set_session("test-token".to_string(), format!("http://{address}"), true)
+            .unwrap();
+        let listener = Arc::new(RecordingStreamListener {
+            done: AtomicBool::new(false),
+            error_code: Mutex::new(None),
+        });
+        core.stream_message(
+            OutboundRequest {
+                client_msg_id: "client-in-progress".to_string(),
+                conversation_id: "conv-1".to_string(),
+                content: "hello".to_string(),
+                parent_message_id: None,
+                attachment_ids: vec![],
+                intent: None,
+                study_mode: false,
+            },
+            listener.clone(),
+        )
+        .unwrap();
+        for _ in 0..200 {
+            if listener.done.load(Ordering::SeqCst) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(
+            listener.done.load(Ordering::SeqCst),
+            "retry after STREAM_IN_PROGRESS never finished"
+        );
+        assert_eq!(listener.error_code.lock().unwrap().as_deref(), None);
+        assert_eq!(attempts.load(Ordering::SeqCst), 2);
+        let times = attempt_times.lock().unwrap();
+        assert_eq!(times.len(), 2);
+        let gap = times[1].duration_since(times[0]);
+        assert!(
+            gap >= Duration::from_millis(900),
+            "retry must wait out retry_after_sec, waited {gap:?}"
+        );
+        drop(times);
+
+        let messages = core.db.list_messages("conv-1", 10, None, None).unwrap();
+        assert_eq!(
+            messages.len(),
+            2,
+            "retry must keep exactly one message pair"
+        );
+        assert_eq!(messages[0].role, MessageRole::User);
+        assert_eq!(messages[1].role, MessageRole::Assistant);
+        assert_eq!(messages[1].content_md, "Kumusta, paano ka na?");
+        assert_eq!(messages[1].status, LocalMessageStatus::Sent);
+        server_task.abort();
+    }
+
+    #[tokio::test]
+    async fn stream_in_progress_retries_are_bounded_and_surface_rate_limited() {
+        let attempts = Arc::new(AtomicU32::new(0));
+        let attempts_route = Arc::clone(&attempts);
+        let route = warp::path!("v1" / "conversations" / String / "messages")
+            .and(warp::post())
+            .and(warp::body::json::<Value>())
+            .map(move |_conversation_id: String, _body: Value| {
+                attempts_route.fetch_add(1, Ordering::SeqCst);
+                let stream = async_stream::stream! {
+                    yield Ok::<_, warp::Error>(warp::sse::Event::default().event("error").data(
+                        r#"{"code":"STREAM_IN_PROGRESS","message":"The original request is still in progress.","retryable":true,"retry_after_sec":0}"#,
+                    ));
+                };
+                warp::sse::reply(warp::sse::keep_alive().stream(stream))
+            });
+        let (address, server) = warp::serve(route).bind_ephemeral(([127, 0, 0, 1], 0));
+        let server_task = tokio::spawn(server);
+        let temp_dir = tempfile::tempdir().unwrap();
+        let db_file = temp_dir.path().join("stream_in_progress_bounded.db");
+        let core = RuoCore::open(db_file.to_str().unwrap().to_string(), vec![0x42; 32]).unwrap();
+        core.db
+            .create_conversation("conv-1", "Study", "en", false)
+            .unwrap();
+        core.set_session("test-token".to_string(), format!("http://{address}"), true)
+            .unwrap();
+        let listener = Arc::new(RecordingStreamListener {
+            done: AtomicBool::new(false),
+            error_code: Mutex::new(None),
+        });
+        core.stream_message(
+            OutboundRequest {
+                client_msg_id: "client-bounded".to_string(),
+                conversation_id: "conv-1".to_string(),
+                content: "hello".to_string(),
+                parent_message_id: None,
+                attachment_ids: vec![],
+                intent: None,
+                study_mode: false,
+            },
+            listener.clone(),
+        )
+        .unwrap();
+        for _ in 0..200 {
+            if listener.error_code.lock().unwrap().is_some() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(
+            listener.error_code.lock().unwrap().as_deref(),
+            Some("RATE_LIMITED"),
+            "exhausted STREAM_IN_PROGRESS retries must surface RATE_LIMITED"
+        );
+        assert!(!listener.done.load(Ordering::SeqCst));
+        assert_eq!(
+            attempts.load(Ordering::SeqCst),
+            5,
+            "retries must stop at BackoffPolicy::max_attempts"
+        );
+        server_task.abort();
+    }
 }

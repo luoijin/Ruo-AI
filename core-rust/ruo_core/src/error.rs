@@ -70,17 +70,14 @@ impl CoreError {
                 details: DETAILS.to_string(),
                 retry_after_sec,
             },
-            "RATE_LIMITED" | "RATE_LIMIT_EXCEEDED" => Self::RateLimited {
+            "RATE_LIMITED" | "RATE_LIMIT_EXCEEDED" | "STREAM_IN_PROGRESS" => Self::RateLimited {
                 details: DETAILS.to_string(),
                 retry_after_sec,
             },
             "NOT_FOUND" | "CONVERSATION_NOT_FOUND" => Self::NotFound {
                 details: DETAILS.to_string(),
             },
-            "CONFLICT"
-            | "CONVERSATION_ID_CONFLICT"
-            | "IDEMPOTENCY_CONFLICT"
-            | "STREAM_IN_PROGRESS" => Self::Conflict {
+            "CONFLICT" | "CONVERSATION_ID_CONFLICT" | "IDEMPOTENCY_CONFLICT" => Self::Conflict {
                 details: DETAILS.to_string(),
             },
             "VALIDATION" | "INVALID_CURSOR" => Self::Validation {
@@ -167,5 +164,19 @@ mod tests {
             CoreError::from_code("IDEMPOTENCY_CONFLICT", false, None),
             CoreError::Conflict { .. }
         ));
+    }
+
+    #[test]
+    fn stream_in_progress_maps_to_retryable_rate_limited_with_retry_after() {
+        let error = CoreError::from_code("STREAM_IN_PROGRESS", true, Some(1));
+        assert!(matches!(
+            error,
+            CoreError::RateLimited {
+                retry_after_sec: Some(1),
+                ..
+            }
+        ));
+        assert!(error.retryable());
+        assert_eq!(error.code(), "RATE_LIMITED");
     }
 }
