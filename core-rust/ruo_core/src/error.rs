@@ -152,3 +152,20 @@ impl CoreError {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn conversation_id_conflict_maps_to_conflict() {
+        assert!(matches!(
+            CoreError::from_code("CONVERSATION_ID_CONFLICT", false, None),
+            CoreError::Conflict { .. }
+        ));
+        assert!(matches!(
+            CoreError::from_code("IDEMPOTENCY_CONFLICT", false, None),
+            CoreError::Conflict { .. }
+        ));
+    }
+}

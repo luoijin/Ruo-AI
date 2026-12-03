@@ -216,6 +216,7 @@ impl RuoCore {
         *self.base_url.write().map_err(|_| internal_error(false))? = None;
         let senders = {
             let mut streams = self.streams.lock().map_err(|_| internal_error(false))?;
+            streams.active_conversations.clear();
             streams
                 .by_client_msg_id
                 .drain()
@@ -1238,6 +1239,182 @@ mod tests {
             core.session(),
             Err(CoreError::Unauthenticated { .. })
         ));
+    }
+
+    #[tokio::test]
+    async fn repeat_create_with_client_generated_id_is_idempotent() {
+        let captured = Arc::new(Mutex::new(Vec::new()));
+        let captured_route = Arc::clone(&captured);
+        let route = warp::path!("v1" / "conversations")
+            .and(warp::post())
+            .and(warp::body::json::<Value>())
+            .map(move |body: Value| {
+                captured_route.lock().unwrap().push(body.clone());
+                warp::reply::json(&json!({
+                    "id": body["conversation_id"],
+                    "title": body["title"],
+                    "active_language": body["active_language"],
+                    "study_mode_default": body["study_mode_default"],
+                    "created_at": "2026-01-01T00:00:00Z",
+                    "updated_at": "2026-01-02T00:00:00Z",
+                    "deleted_at": null
+                }))
+            });
+        let (address, server) = warp::serve(route).bind_ephemeral(([127, 0, 0, 1], 0));
+        let server_task = tokio::spawn(server);
+        let temp_dir = tempfile::tempdir().unwrap();
+        let db_file = temp_dir.path().join("idempotent_create.db");
+        let core = RuoCore::open(db_file.to_str().unwrap().to_string(), vec![0x42; 32]).unwrap();
+        core.set_session("test-token".to_string(), format!("http://{address}"), true)
+            .unwrap();
+        let listener_one = Arc::new(RecordingSyncListener {
+            completed: AtomicBool::new(false),
+            error_code: Mutex::new(None),
+        });
+        let listener_two = Arc::new(RecordingSyncListener {
+            completed: AtomicBool::new(false),
+            error_code: Mutex::new(None),
+        });
+
+        for listener in [listener_one.clone(), listener_two.clone()] {
+            core.create_conversation(
+                "conv-idem".to_string(),
+                "Math Review".to_string(),
+                "en".to_string(),
+                false,
+                listener,
+            )
+            .unwrap();
+        }
+        for _ in 0..50 {
+            if (listener_one.completed.load(Ordering::SeqCst)
+                && listener_two.completed.load(Ordering::SeqCst))
+                || listener_one.error_code.lock().unwrap().is_some()
+                || listener_two.error_code.lock().unwrap().is_some()
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+
+        assert!(listener_one.completed.load(Ordering::SeqCst));
+        assert!(listener_two.completed.load(Ordering::SeqCst));
+        assert!(listener_one.error_code.lock().unwrap().is_none());
+        assert!(listener_two.error_code.lock().unwrap().is_none());
+        let bodies = captured.lock().unwrap();
+        assert_eq!(bodies.len(), 2);
+        assert!(bodies
+            .iter()
+            .all(|body| body["conversation_id"] == json!("conv-idem")));
+        drop(bodies);
+        let visible = core.list_conversations(None, 10, None, None).unwrap();
+        assert_eq!(visible.len(), 1);
+        assert_eq!(visible[0].id, "conv-idem");
+        server_task.abort();
+    }
+
+    #[tokio::test]
+    async fn clear_session_cancels_active_stream_releases_slot_and_keeps_local_data() {
+        let route = warp::any().map(|| {
+            let stream = async_stream::stream! {
+                yield Ok::<_, warp::Error>(warp::sse::Event::default().event("meta").data(
+                    r#"{"client_msg_id":"client-clear","user_message_id":"user-1","assistant_message_id":"assistant-1"}"#,
+                ));
+                futures_util::future::pending::<()>().await;
+            };
+            warp::reply::with_header(
+                warp::sse::reply(warp::sse::keep_alive().stream(stream)),
+                "cache-control",
+                "no-cache",
+            )
+        });
+        let (address, server) = warp::serve(route).bind_ephemeral(([127, 0, 0, 1], 0));
+        let server_task = tokio::spawn(server);
+        let temp_dir = tempfile::tempdir().unwrap();
+        let db_file = temp_dir.path().join("clear_session_stream.db");
+        let core = RuoCore::open(db_file.to_str().unwrap().to_string(), vec![0x42; 32]).unwrap();
+        core.db
+            .create_conversation("conv-1", "Study", "en", false)
+            .unwrap();
+        core.save_draft("conv-1".to_string(), "Draft bago mag-sign-out".to_string())
+            .unwrap();
+        core.set_session("test-token".to_string(), format!("http://{address}"), true)
+            .unwrap();
+        let listener = Arc::new(RecordingStreamListener {
+            done: AtomicBool::new(false),
+            error_code: Mutex::new(None),
+        });
+        core.stream_message(
+            OutboundRequest {
+                client_msg_id: "client-clear".to_string(),
+                conversation_id: "conv-1".to_string(),
+                content: "hello".to_string(),
+                parent_message_id: None,
+                attachment_ids: vec![],
+                intent: None,
+                study_mode: false,
+            },
+            listener.clone(),
+        )
+        .unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+
+        core.clear_session().unwrap();
+        for _ in 0..50 {
+            if listener.error_code.lock().unwrap().as_deref() == Some("CANCELLED") {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(
+            listener.error_code.lock().unwrap().as_deref(),
+            Some("CANCELLED")
+        );
+        assert!(!listener.done.load(Ordering::SeqCst));
+        assert!(matches!(
+            core.session(),
+            Err(CoreError::Unauthenticated { .. })
+        ));
+        // The sign-out wipe is Kotlin deleting the database files after closing
+        // the core; clear_session itself must not destroy local data.
+        assert_eq!(
+            core.get_draft("conv-1".to_string()).unwrap().as_deref(),
+            Some("Draft bago mag-sign-out")
+        );
+
+        core.set_session("test-token".to_string(), format!("http://{address}"), true)
+            .unwrap();
+        let resumed = Arc::new(RecordingStreamListener {
+            done: AtomicBool::new(false),
+            error_code: Mutex::new(None),
+        });
+        let mut registered = false;
+        for _ in 0..50 {
+            match core.stream_message(
+                OutboundRequest {
+                    client_msg_id: "client-clear".to_string(),
+                    conversation_id: "conv-1".to_string(),
+                    content: "retry after sign-out reset".to_string(),
+                    parent_message_id: None,
+                    attachment_ids: vec![],
+                    intent: None,
+                    study_mode: false,
+                },
+                resumed.clone(),
+            ) {
+                Ok(()) => {
+                    registered = true;
+                    break;
+                }
+                Err(CoreError::Conflict { .. }) => {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+                Err(other) => panic!("unexpected stream registration error: {other:?}"),
+            }
+        }
+        assert!(registered, "conversation slot was never released");
+        core.clear_session().unwrap();
+        server_task.abort();
     }
 
     #[test]
