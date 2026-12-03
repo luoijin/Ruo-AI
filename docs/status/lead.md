@@ -1,8 +1,8 @@
 # Lead Status
 
-**Current Gate:** Gate 4A (app-shell signing + device validation in progress); Gate 1/2/3A/3B complete. Round 2 (2026-12-03).
+**Current Gate:** Gate 4A (app-shell signing + device validation in progress); Gate 1/2/3A/3B complete. Round 4 (2026-12-03).
 
-**Branch:** `agent/lead/round2-docs` from `origin/main` @ 5eb726c; worktree `C:\Github\ruo-ai-wt\lead`. Stale `agent/lead/status-docs` left intact.
+**Branch:** `agent/lead/round4-merge-queue` from `origin/main` @ `7ac5c8a` (PR #14 merged @`e920128`, PR #13 merged @`7ac5c8a`); worktree `C:\Github\ruo-ai-wt\lead`.
 
 **Owner approvals (dated, quoted):** see `docs/PHASE-1-STATUS.md` (carried forward). No new approvals received Round 2; Gate 4A NOT approved; no plugin approved.
 
@@ -22,3 +22,10 @@
 **Next steps:** fresh Reviewer verdict at new head (template incl. could-not-verify; PR #14 needs redo) + CI green → merge per adopted rule; no plugin installs.
 
 **Owner decisions 2026-12-03 recorded:** merge rule; (a) Gate 3B re-run approved; (b) Gradle wrapper PR approved w/ checksums → **Request to Android**; (c) Backend live latency test approved after sync endpoints, ≤10 calls/dedicated dev key/timings only/key removed → **Request to Backend**; (d) Gate 4A not approved; (e) Rust freeze not approved; (f) plugin wait Reviewer audit. **Requests to others:** Reviewer review **PR #13 FIRST** (Rust blocked); Rust reconcile freeze (e); Android Gate 4A steps (d) + wrapper checksum PR (b); Backend latency test after sync (c).
+
+**Round 4 (2026-12-03): Lead now merges; owner does not merge PRs.**
+- Added **Merge queue** table to `docs/PHASE-1-STATUS.md` (order: foundation/security first, then complete verdicts oldest first; stacked waits for parent). Queue: #13 (Rust, merged), #15 (Android wrapper, awaiting verdict), Rust stacked pr2-pr6 (branches only), this docs PR.
+- **PR #13 verified then merged** → `7ac5c8a`. Current head was `1814360`; prior verdict was invalid (named `75497c1`/"need to fetch" and falsely claimed HTTPS enforcement via a `RUST_CORE.md` update). Corrected `REVIEW VERDICT: APPROVE @ 1814360` posted; checks green at `1814360` (run 46939665238, 4/4); squash-merged. Actual diff: repository.rs key-loss errors, error.rs test, lib.rs clear_session + tests, RUST_CORE.md clear_session sentence, rust.md audit. **No HTTPS/cleartext code changed; Gate 3A condition 8 remains partial.**
+- **Record corrected:** (a) Gradle `gradle-9.5.0-bin.zip` (140,319,124 bytes) + `%TEMP%\gradle-dist` WERE downloaded in an earlier session (Android agent report) — earlier "never downloaded" claim withdrawn; (b) Rust agent ran Gradle 9.6 and added a test under `android/app` (outside its paths) — process finding; (c) retrospective verdicts for #2-#10/#12 are template-incomplete → reclassified **NON-GATING**, not redone; forward PRs need fresh compliant verdicts.
+- **Ponytail:** mode stored in one per-user file shared by sessions; `PONYTAIL_DEFAULT_MODE` only a default when none saved → per-role env control not possible. **No plugin install until owner decides; verbatim injected ruleset not shown yet.**
+- **Next:** request Reviewer verdict for PR #15 (Android wrapper) then merge; open the Rust stacked PRs in order; this docs PR needs fresh verdict.
