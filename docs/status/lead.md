@@ -19,4 +19,6 @@
 
 **Blockers board:** see PHASE-1-STATUS. **Requests to others:** Reviewer retrospective review of PRs #2-#10/#12; Rust reconcile freeze (e); Android Gate 4A owner inputs (d).
 
-**Next steps:** Reviewer verdict on this PR → Lead squash-merge (Changelog in CHANGELOG [Unreleased]); owner decisions from sheet; no plugin installs.
+**Next steps:** fresh Reviewer verdict at new head (template incl. could-not-verify; PR #14 needs redo) + CI green → merge per adopted rule; no plugin installs.
+
+**Owner decisions 2026-12-03 recorded:** merge rule; (a) Gate 3B re-run approved; (b) Gradle wrapper PR approved w/ checksums → **Request to Android**; (c) Backend live latency test approved after sync endpoints, ≤10 calls/dedicated dev key/timings only/key removed → **Request to Backend**; (d) Gate 4A not approved; (e) Rust freeze not approved; (f) plugin wait Reviewer audit. **Requests to others:** Reviewer review **PR #13 FIRST** (Rust blocked); Rust reconcile freeze (e); Android Gate 4A steps (d) + wrapper checksum PR (b); Backend latency test after sync (c).
