@@ -64,6 +64,7 @@ Earlier recorded: "7d37f43, 2cdae61, ac7a8ad NOT on main". Now on `origin/main`,
 ## Open PRs
 - **PR #13: MERGED 2026-12-03** (squash → `7ac5c8a`) after corrected `REVIEW VERDICT: APPROVE` naming current head `1814360` and 4/4 green at that sha (run 46939665238).
 - **PR #15: MERGED 2026-12-03** (squash → `8ec6d4f`) after `REVIEW VERDICT: APPROVE @ f428ad3` (run 47086085714, 4/4).
+- **PR #17 OPEN** `feat(rust): Gate 3A condition 7 - UniFFI defaults for optional record fields` (`agent/rust/gate3a-pr6-uniffi-defaults`, `51f4eef`, base main `8ec6d4f`); no Reviewer verdict yet. See merge queue.
 - This docs PR (branch `agent/lead/round4-merge-queue`) pending a fresh Reviewer `REVIEW VERDICT: APPROVE` for its current head sha before Lead merges.
 
 ## Blockers board
