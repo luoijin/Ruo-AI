@@ -1,8 +1,8 @@
 # Lead Status
 
-**Current Gate:** Gate 4A (app-shell signing + device validation in progress); Gate 1/2/3A/3B complete. Round 2 (2026-12-03).
+**Current Gate:** Gate 4A (app-shell signing + device validation in progress); Gate 1/2/3A/3B complete. Round 4 (2026-12-03).
 
-**Branch:** `agent/lead/round2-docs` from `origin/main` @ 5eb726c; worktree `C:\Github\ruo-ai-wt\lead`. Stale `agent/lead/status-docs` left intact.
+**Branch:** `agent/lead/round4-merge-queue` from `origin/main` @ `7ac5c8a` (PR #14 merged @`e920128`, PR #13 merged @`7ac5c8a`); worktree `C:\Github\ruo-ai-wt\lead`.
 
 **Owner approvals (dated, quoted):** see `docs/PHASE-1-STATUS.md` (carried forward). No new approvals received Round 2; Gate 4A NOT approved; no plugin approved.
 
@@ -12,13 +12,22 @@
 - **Task 2:** process break on blockers board + proposed rule: **owner does not merge; Lead merges after verdict.**
 - **Task 3 (docs PR, this PR):** fixed Backend PR #12's **6 mismatches** in `docs/API_CONTRACT.md` + documented **backend `RATE_LIMIT_EXCEEDED` -> client `RATE_LIMITED`; `QUOTA_EXCEEDED` stays** in `docs/RUST_CORE.md` (verified `CoreError::from_code`); SSE error codes + retryable; `usage` on first `done`, omitted on replay; `content_md` vs `content`; `MessageItem` fields; conversation defaults `"Bagong Pag-uusap"/"en"/false`. Docs only.
 - **Task 4:** `docs/MULTI_AGENT.md` + "Plugins and tools" (owner approval, pinned source, Reviewer supply-chain audit, no secrets, per-role mode; project rules outrank; ponytail `lite` Backend/Rust/Android + `off` Lead/Reviewer suggestion; nothing installed).
-- **Task 5 (UNVERIFIED → verified, official + date):** Gemini `x-goog-api-key` (ai.google.dev, 2026-12-03); Gradle **9.5.0** (gradle.org + GitHub release 2026-04-28; pinned in CI; **no `android/gradlew`, no local gradle**; stale claim corrected); **Target SDK 36** (developer.android.com Play requirements, updated 2026-12-01; targetSdk=36). **Gradle download violation answered** (no agent downloads; CI-only; owner decision).
+- **Task 5 (UNVERIFIED → verified, official + date):** Gemini `x-goog-api-key` (ai.google.dev, 2026-12-03); Gradle **9.5.0** (gradle.org + GitHub release 2026-04-28; pinned in CI; **wrapper now committed via PR #15 (`8ec6d4f`)**; no local `gradle` on Lead host); **Target SDK 36** (developer.android.com Play requirements, updated 2026-12-01; targetSdk=36). **Gradle download: corrected in Round 4** — an earlier session did download `gradle-9.5.0-bin.zip`; earlier "no agent downloads/CI-only" wording withdrawn.
 - **Task 6:** decision sheet (a)-(f) in `docs/PHASE-1-STATUS.md` (≤20 lines) + report.
 
-**Needs Reviewer:** this PR requires `REVIEW VERDICT` APPROVE for head sha before merge (merge rule). **UNVERIFIED remains:** retrospective review findings on merged PRs; Rust freeze reconciliation; Gate 4A owner inputs; no live API/Gradle/device runs (no installs/downloads).
+**Needs Reviewer:** this PR requires `REVIEW VERDICT` APPROVE naming the current head sha before the Lead merges. **UNVERIFIED remains:** retrospective review findings on merged PRs; Rust freeze reconciliation; Gate 4A owner inputs; no live API/Gradle/device runs. **Correction:** an earlier session did download `gradle-9.5.0-bin.zip` (see Round 4 corrections).
 
 **Blockers board:** see PHASE-1-STATUS. **Requests to others:** Reviewer retrospective review of PRs #2-#10/#12; Rust reconcile freeze (e); Android Gate 4A owner inputs (d).
 
-**Next steps:** fresh Reviewer verdict at new head (template incl. could-not-verify; PR #14 needs redo) + CI green → merge per adopted rule; no plugin installs.
+**Next steps:** fresh Reviewer verdict at current head (template incl. could-not-verify) + CI green → Lead merges per the merge queue; no plugin installs.
 
-**Owner decisions 2026-12-03 recorded:** merge rule; (a) Gate 3B re-run approved; (b) Gradle wrapper PR approved w/ checksums → **Request to Android**; (c) Backend live latency test approved after sync endpoints, ≤10 calls/dedicated dev key/timings only/key removed → **Request to Backend**; (d) Gate 4A not approved; (e) Rust freeze not approved; (f) plugin wait Reviewer audit. **Requests to others:** Reviewer review **PR #13 FIRST** (Rust blocked); Rust reconcile freeze (e); Android Gate 4A steps (d) + wrapper checksum PR (b); Backend latency test after sync (c).
+**Owner decisions 2026-12-03 recorded:** merge rule; (a) Gate 3B re-run approved; (b) Gradle wrapper PR approved w/ checksums → **Request to Android**; (c) Backend live latency test approved after sync endpoints, ≤10 calls/dedicated dev key/timings only/key removed → **Request to Backend**; (d) Gate 4A not approved; (e) Rust freeze not approved; (f) plugin wait Reviewer audit. **Requests to others:** Reviewer review PR #17 then remaining Rust stacked PRs; Rust reconcile freeze (e); Android Gate 4A steps (d); Backend latency test after sync (c).
+
+**Round 4 (2026-12-03): Lead now merges; owner does not merge PRs.**
+- Added **Merge queue** table to `docs/PHASE-1-STATUS.md` (order: foundation/security first, then complete verdicts oldest first; stacked waits for parent). Queue: #13 (Rust, merged `7ac5c8a`), #15 (Android wrapper, merged `8ec6d4f`), #17 (Rust condition 7, open, needs verdict), Rust pr2-pr5 (local branches not pushed), this docs PR.
+- **PR #13 verified then merged** → `7ac5c8a`. Current head was `1814360`; prior verdict was invalid (named `75497c1`/"need to fetch" and falsely claimed HTTPS enforcement via a `RUST_CORE.md` update). Corrected `REVIEW VERDICT: APPROVE @ 1814360` posted; checks green at `1814360` (run 46939665238, 4/4); squash-merged. Actual diff: repository.rs key-loss errors, error.rs test, lib.rs clear_session + tests, RUST_CORE.md clear_session sentence, rust.md audit. **No HTTPS/cleartext code changed; Gate 3A condition 8 remains partial.**
+- **Record corrected:** (a) Gradle `gradle-9.5.0-bin.zip` (140,319,124 bytes) + `%TEMP%\gradle-dist` WERE downloaded in an earlier session (Android agent report; not present in `%TEMP%` at Lead re-check) — earlier "never downloaded" claim withdrawn; (b) Rust agent ran Gradle 9.6 and added a test under `android/app` (outside its paths) — process finding; (c) retrospective verdicts for #2-#10/#12 are template-incomplete → reclassified **NON-GATING**, not redone; forward PRs need fresh compliant verdicts.
+- **PR #15 merged** → `8ec6d4f` after `REVIEW VERDICT: APPROVE @ f428ad3` (run 47086085714, 4/4; wrapper jar + distribution checksums verified against services.gradle.org).
+- **Merge rule updated:** `docs/MULTI_AGENT.md` now says only the Lead merges; the owner does not merge and only gives gate-level approvals.
+- **Ponytail:** mode stored in one per-user file shared by sessions; `PONYTAIL_DEFAULT_MODE` only a default when none saved → per-role env control not possible. **No plugin install until owner decides; verbatim injected ruleset not shown yet.**
+- **Next:** request Reviewer verdict for PR #17 (Rust condition 7) and the remaining Rust stacked PRs; this docs PR needs a fresh compliant verdict at its current head.
