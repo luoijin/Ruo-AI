@@ -10,7 +10,7 @@ from sqlalchemy import select
 
 from app.auth.service import create_access_token, hash_token
 from app.conversations.schemas import SendMessageRequest
-from app.conversations.service import stream_chat_messages
+from app.conversations.service import _naive_utc, stream_chat_messages
 from app.core.config import (
     DEV_GOOGLE_CLIENT_ID_PLACEHOLDER,
     DEV_JWT_SECRET_PLACEHOLDER,
@@ -44,6 +44,25 @@ async def test_health_endpoint(client: AsyncClient):
     resp = await client.get("/health")
     assert resp.status_code == 200
     assert resp.json()["status"] == "healthy"
+
+
+@pytest.mark.asyncio
+async def test_validation_error_never_echoes_submitted_input(client: AsyncClient):
+    secret_marker = f"SECRET-VALIDATION-INPUT-{uuid.uuid4().hex}"
+
+    response = await client.post(
+        "/v1/auth/email/verify",
+        json={"email": "student@example.com", "code": secret_marker},
+    )
+
+    assert response.status_code == 422
+    assert response.headers["content-type"] == "application/problem+json"
+    data = response.json()
+    assert data["code"] == "VALIDATION_ERROR"
+    assert data["request_id"]
+    assert secret_marker not in response.text
+    # FastAPI's default body includes the offending value under "input"; ours must not.
+    assert "input" not in data
 
 
 @pytest.mark.asyncio
@@ -329,6 +348,109 @@ async def test_conversation_keyset_and_delete_tombstone(client: AsyncClient):
     )
     tombstone = next(row for row in sync_list.json() if row["id"] == first["id"])
     assert tombstone["deleted_at"] is not None
+
+
+def _with_utc_designator(timestamp: str) -> str:
+    """Turn a naive ISO timestamp into the aware `...Z` form clients send back."""
+    return timestamp if timestamp.endswith("Z") else f"{timestamp}Z"
+
+
+def test_out_of_range_aware_cursor_is_invalid_cursor_not_server_error():
+    value = datetime.fromisoformat("0001-01-01T00:00:00+00:01")
+
+    with pytest.raises(AppException) as caught:
+        _naive_utc(value)
+
+    assert caught.value.status_code == 422
+    assert 400 <= caught.value.status_code < 500
+    assert caught.value.code == "INVALID_CURSOR"
+    assert caught.value.detail == "Invalid cursor timestamp."
+
+
+@pytest.mark.asyncio
+async def test_conversation_cursor_accepts_aware_utc_timestamp(client: AsyncClient):
+    user_id = f"conv_cursor_z_{uuid.uuid4().hex[:8]}"
+    async with async_session_maker() as session:
+        session.add(User(id=user_id, email=f"{user_id}@example.com"))
+        await session.commit()
+
+    token, _ = create_access_token(user_id)
+    headers = {"Authorization": f"Bearer {token}"}
+    conversation_ids = sorted([str(uuid.uuid4()), str(uuid.uuid4())])
+    for conversation_id in conversation_ids:
+        response = await client.post(
+            "/v1/conversations",
+            headers=headers,
+            json={"conversation_id": conversation_id, "title": "Cursor Z"},
+        )
+        assert response.status_code == 200
+
+    shared_updated_at = datetime.now(UTC).replace(tzinfo=None)
+    async with async_session_maker() as session:
+        for conversation_id in conversation_ids:
+            conversation = await session.get(Conversation, conversation_id)
+            assert conversation is not None
+            conversation.updated_at = shared_updated_at
+        await session.commit()
+
+    first_page = await client.get("/v1/conversations", headers=headers, params={"limit": 1})
+    assert first_page.status_code == 200
+    first = first_page.json()[0]
+    assert first["id"] == max(conversation_ids)
+
+    second_page = await client.get(
+        "/v1/conversations",
+        headers=headers,
+        params={
+            "limit": 1,
+            "before_updated_at": _with_utc_designator(first["updated_at"]),
+            "before_id": first["id"],
+        },
+    )
+    assert second_page.status_code == 200
+    assert second_page.json()[0]["id"] == min(conversation_ids)
+
+
+@pytest.mark.asyncio
+async def test_message_cursor_accepts_aware_utc_timestamp(client: AsyncClient, monkeypatch):
+    monkeypatch.setattr("app.conversations.service.get_model_provider", lambda: FakeProvider(delay_sec=0))
+    user_id = f"msg_cursor_z_{uuid.uuid4().hex[:8]}"
+    async with async_session_maker() as session:
+        session.add(User(id=user_id, email=f"{user_id}@example.com"))
+        await session.commit()
+
+    token, _ = create_access_token(user_id)
+    headers = {"Authorization": f"Bearer {token}"}
+    conversation_id = str(uuid.uuid4())
+    await client.post("/v1/conversations", headers=headers, json={"conversation_id": conversation_id})
+    for _ in range(2):
+        response = await client.post(
+            f"/v1/conversations/{conversation_id}/messages",
+            headers=headers,
+            json={"client_msg_id": f"cursor-{uuid.uuid4().hex}", "content": "Cursor check"},
+        )
+        assert response.status_code == 200
+
+    newest_page = await client.get(
+        f"/v1/conversations/{conversation_id}/messages",
+        headers=headers,
+        params={"limit": 1},
+    )
+    assert newest_page.status_code == 200
+    newest = newest_page.json()[0]
+
+    older_page = await client.get(
+        f"/v1/conversations/{conversation_id}/messages",
+        headers=headers,
+        params={
+            "limit": 1,
+            "before_created_at": _with_utc_designator(newest["created_at"]),
+            "before_id": newest["id"],
+        },
+    )
+    assert older_page.status_code == 200
+    assert len(older_page.json()) == 1
+    assert older_page.json()[0]["id"] != newest["id"]
 
 
 @pytest.mark.asyncio
@@ -729,6 +851,81 @@ async def test_parent_message_id_is_persisted_for_edit_and_regenerate(client: As
 
 
 @pytest.mark.asyncio
+async def test_parent_message_id_is_null_for_fresh_send_and_survives_replay(client: AsyncClient, monkeypatch):
+    monkeypatch.setattr("app.conversations.service.get_model_provider", lambda: FakeProvider(delay_sec=0))
+    user_id = f"parent_fresh_{uuid.uuid4().hex[:8]}"
+    async with async_session_maker() as session:
+        session.add(User(id=user_id, email=f"{user_id}@example.com"))
+        await session.commit()
+
+    token, _ = create_access_token(user_id)
+    headers = {"Authorization": f"Bearer {token}"}
+    conversation_id = str(uuid.uuid4())
+    await client.post("/v1/conversations", headers=headers, json={"conversation_id": conversation_id})
+
+    client_msg_id = f"fresh-{uuid.uuid4().hex}"
+    payload = {"client_msg_id": client_msg_id, "content": "Fresh question"}
+    first = await client.post(f"/v1/conversations/{conversation_id}/messages", headers=headers, json=payload)
+    first_meta = next(data for event, data in _sse_events(first.text) if event == "meta")
+
+    messages = (await client.get(f"/v1/conversations/{conversation_id}/messages", headers=headers)).json()
+    by_client_id = {row["client_msg_id"]: row for row in messages}
+    assert by_client_id[client_msg_id]["parent_message_id"] is None
+    assert by_client_id[f"asst_{client_msg_id}"]["parent_message_id"] == first_meta["user_message_id"]
+
+    replay = await client.post(f"/v1/conversations/{conversation_id}/messages", headers=headers, json=payload)
+    replay_meta = next(data for event, data in _sse_events(replay.text) if event == "meta")
+    assert replay_meta["replayed"] is True
+    assert replay_meta["user_message_id"] == first_meta["user_message_id"]
+    assert replay_meta["assistant_message_id"] == first_meta["assistant_message_id"]
+
+    after_replay = (await client.get(f"/v1/conversations/{conversation_id}/messages", headers=headers)).json()
+    after_by_client_id = {row["client_msg_id"]: row for row in after_replay}
+    assert after_by_client_id[client_msg_id]["parent_message_id"] is None
+    assert after_by_client_id[f"asst_{client_msg_id}"]["parent_message_id"] == first_meta["user_message_id"]
+    assert len(after_replay) == 2
+
+
+@pytest.mark.asyncio
+async def test_parent_message_id_can_regenerate_from_the_user_message(client: AsyncClient, monkeypatch):
+    monkeypatch.setattr("app.conversations.service.get_model_provider", lambda: FakeProvider(delay_sec=0))
+    user_id = f"parent_regen_{uuid.uuid4().hex[:8]}"
+    async with async_session_maker() as session:
+        session.add(User(id=user_id, email=f"{user_id}@example.com"))
+        await session.commit()
+
+    token, _ = create_access_token(user_id)
+    headers = {"Authorization": f"Bearer {token}"}
+    conversation_id = str(uuid.uuid4())
+    await client.post("/v1/conversations", headers=headers, json={"conversation_id": conversation_id})
+
+    first = await client.post(
+        f"/v1/conversations/{conversation_id}/messages",
+        headers=headers,
+        json={"client_msg_id": f"original-{uuid.uuid4().hex}", "content": "Original question"},
+    )
+    first_meta = next(data for event, data in _sse_events(first.text) if event == "meta")
+
+    regenerate_client_msg_id = f"regenerate-{uuid.uuid4().hex}"
+    regenerated = await client.post(
+        f"/v1/conversations/{conversation_id}/messages",
+        headers=headers,
+        json={
+            "client_msg_id": regenerate_client_msg_id,
+            "content": "Original question",
+            "parent_message_id": first_meta["user_message_id"],
+        },
+    )
+    regenerated_meta = next(data for event, data in _sse_events(regenerated.text) if event == "meta")
+
+    messages = (await client.get(f"/v1/conversations/{conversation_id}/messages", headers=headers)).json()
+    by_client_id = {row["client_msg_id"]: row for row in messages}
+    assert by_client_id[regenerate_client_msg_id]["parent_message_id"] == first_meta["user_message_id"]
+    assert by_client_id[f"asst_{regenerate_client_msg_id}"]["parent_message_id"] == regenerated_meta["user_message_id"]
+    assert len(messages) == 4
+
+
+@pytest.mark.asyncio
 async def test_interrupted_generation_discards_partial_text_and_regenerates_once(client: AsyncClient, monkeypatch):
     monkeypatch.setattr("app.conversations.service.get_model_provider", lambda: _PartialThenFailProvider())
     user_id = f"interrupted_{uuid.uuid4().hex[:8]}"
@@ -825,6 +1022,22 @@ async def test_dev_otp_code_is_visible_in_logs(client: AsyncClient, caplog):
     assert "[DEV EMAIL SENDER]" in log_text
     assert email in log_text
     assert "One-time code:" in log_text
+
+
+@pytest.mark.asyncio
+async def test_console_otp_sender_refuses_to_log_outside_dev(monkeypatch, caplog):
+    from app.auth.email_sender import ConsoleEmailSender
+
+    monkeypatch.setattr("app.auth.email_sender.settings.ENVIRONMENT", "production")
+    otp_code = "123456"
+
+    with caplog.at_level(logging.INFO, logger="ruo"):
+        with pytest.raises(RuntimeError):
+            await ConsoleEmailSender().send_otp_email("student@example.com", otp_code)
+
+    log_text = "\n".join(record.getMessage() for record in caplog.records)
+    assert otp_code not in log_text
+    assert "[DEV EMAIL SENDER]" not in log_text
 
 
 @pytest.mark.asyncio
@@ -956,3 +1169,84 @@ async def test_concurrent_duplicate_first_sends_create_one_pair_and_charge_once(
         )
         assert usage is not None
         assert usage.request_count == 1
+
+
+class _HistoryRecordingProvider(FakeProvider):
+    """Records every history it is handed so tests can assert non-final rows are excluded."""
+
+    def __init__(self) -> None:
+        super().__init__(delay_sec=0)
+        self.histories: list[list[str]] = []
+
+    async def stream_chat(self, request: ChatRequest):
+        self.histories.append([message["content"] for message in request.messages])
+        async for chunk in super().stream_chat(request):
+            yield chunk
+
+
+@pytest.mark.asyncio
+async def test_non_final_rows_expose_status_and_stay_out_of_provider_history(client: AsyncClient, monkeypatch):
+    provider = _HistoryRecordingProvider()
+    monkeypatch.setattr("app.conversations.service.get_model_provider", lambda: provider)
+
+    user_id = f"nonfinal_{uuid.uuid4().hex[:8]}"
+    async with async_session_maker() as session:
+        session.add(User(id=user_id, email=f"{user_id}@example.com"))
+        await session.commit()
+
+    token, _ = create_access_token(user_id)
+    headers = {"Authorization": f"Bearer {token}"}
+    conversation_id = str(uuid.uuid4())
+    await client.post("/v1/conversations", headers=headers, json={"conversation_id": conversation_id})
+
+    first = await client.post(
+        f"/v1/conversations/{conversation_id}/messages",
+        headers=headers,
+        json={"client_msg_id": f"nonfinal-first-{uuid.uuid4().hex}", "content": "First question"},
+    )
+    first_meta = next(data for event, data in _sse_events(first.text) if event == "meta")
+
+    streaming_partial = f"NONFINAL-STREAMING-{uuid.uuid4().hex}"
+    failed_partial = f"NONFINAL-FAILED-{uuid.uuid4().hex}"
+    streaming_client_id = f"asst_crashed-{uuid.uuid4().hex}"
+    failed_client_id = f"asst_failed-{uuid.uuid4().hex}"
+    async with async_session_maker() as session:
+        session.add_all(
+            [
+                Message(
+                    conversation_id=conversation_id,
+                    client_msg_id=streaming_client_id,
+                    parent_message_id=first_meta["user_message_id"],
+                    role="assistant",
+                    content_md=streaming_partial,
+                    status="streaming",
+                ),
+                Message(
+                    conversation_id=conversation_id,
+                    client_msg_id=failed_client_id,
+                    parent_message_id=first_meta["user_message_id"],
+                    role="assistant",
+                    content_md=failed_partial,
+                    status="failed",
+                ),
+            ]
+        )
+        await session.commit()
+
+    listed = (await client.get(f"/v1/conversations/{conversation_id}/messages", headers=headers)).json()
+    by_client_id = {row["client_msg_id"]: row for row in listed}
+    assert by_client_id[streaming_client_id]["status"] == "streaming"
+    assert by_client_id[streaming_client_id]["content_md"] == streaming_partial
+    assert by_client_id[failed_client_id]["status"] == "failed"
+    assert by_client_id[failed_client_id]["content_md"] == failed_partial
+
+    second = await client.post(
+        f"/v1/conversations/{conversation_id}/messages",
+        headers=headers,
+        json={"client_msg_id": f"nonfinal-second-{uuid.uuid4().hex}", "content": "Second question"},
+    )
+    assert "event: done" in second.text
+    assert provider.histories
+    history_contents = provider.histories[-1]
+    assert all(streaming_partial not in content for content in history_contents)
+    assert all(failed_partial not in content for content in history_contents)

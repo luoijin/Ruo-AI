@@ -2,12 +2,13 @@ import time
 import uuid
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.auth.router import router as auth_router
 from app.conversations.router import router as conversations_router
 from app.core.config import settings
-from app.core.errors import AppException, app_exception_handler
+from app.core.errors import AppException, app_exception_handler, request_validation_exception_handler
 from app.core.logging import logger, setup_logging
 
 setup_logging(settings.LOG_LEVEL)
@@ -21,6 +22,7 @@ app = FastAPI(
 
 # Exception handlers
 app.add_exception_handler(AppException, app_exception_handler)
+app.add_exception_handler(RequestValidationError, request_validation_exception_handler)
 
 # CORS
 app.add_middleware(

@@ -13,6 +13,7 @@ compile_error!("`plain-sqlite-tests` is forbidden in release builds.");
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock, Weak};
+use std::time::Duration;
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use futures_util::StreamExt;
@@ -36,7 +37,7 @@ pub use models::{
     ConversationSummary, HistorySyncConfig, LocalChange, LocalEntity, LocalMessage,
     LocalMessageStatus, MessageRole, OutboundRequest, OutboxState, OutboxStatus, StreamMeta,
 };
-use net::{ParsedEvent, SseParser};
+use net::{BackoffPolicy, ParsedEvent, SseParser};
 
 uniffi::setup_scaffolding!();
 
@@ -495,7 +496,7 @@ impl RuoCore {
         validate::validate_client_msg_id(&request.client_msg_id)?;
         validate::validate_message_content(&request.content)?;
         let (token, base_url) = self.session()?;
-        let (cancel_sender, cancel_receiver) = broadcast::channel::<()>(1);
+        let (cancel_sender, mut cancel_receiver) = broadcast::channel::<()>(1);
         {
             let mut streams = self.streams.lock().map_err(|_| internal_error(false))?;
             if streams
@@ -553,7 +554,8 @@ impl RuoCore {
                 changes: &changes,
                 handle: &handle,
             };
-            let result = run_stream(&context, &request, listener.as_ref(), cancel_receiver).await;
+            let result =
+                run_stream(&context, &request, listener.as_ref(), &mut cancel_receiver).await;
             if let Err(error) = result {
                 let cancelled = matches!(&error, CoreError::Cancelled { .. });
                 let _ = db.fail_stream(&client_msg_id, cancelled);
@@ -886,7 +888,31 @@ async fn run_stream(
     context: &OperationContext<'_>,
     request: &OutboundRequest,
     listener: &dyn StreamListener,
-    mut cancel_rx: broadcast::Receiver<()>,
+    cancel_rx: &mut broadcast::Receiver<()>,
+) -> Result<(), CoreError> {
+    let policy = BackoffPolicy::default();
+    let mut failures = 0u32;
+    loop {
+        match stream_once(context, request, listener, cancel_rx).await {
+            Ok(()) => return Ok(()),
+            Err(error) if retryable_stream_error(&error) && failures + 1 < policy.max_attempts => {
+                let delay = retry_delay(&policy, failures, &error);
+                failures += 1;
+                tokio::select! {
+                    _ = cancel_rx.recv() => return Err(cancelled_error()),
+                    _ = tokio::time::sleep(delay) => {}
+                }
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+async fn stream_once(
+    context: &OperationContext<'_>,
+    request: &OutboundRequest,
+    listener: &dyn StreamListener,
+    cancel_rx: &mut broadcast::Receiver<()>,
 ) -> Result<(), CoreError> {
     let path = format!("/v1/conversations/{}/messages", request.conversation_id);
     let body = json!({
@@ -1111,10 +1137,47 @@ fn cancelled_error() -> CoreError {
     }
 }
 
+fn retryable_stream_error(error: &CoreError) -> bool {
+    matches!(
+        error,
+        CoreError::Network {
+            retryable: true,
+            ..
+        } | CoreError::Internal {
+            retryable: true,
+            ..
+        } | CoreError::RateLimited { .. }
+            | CoreError::StreamBusy { .. }
+    )
+}
+
+fn retry_delay(policy: &BackoffPolicy, failures: u32, error: &CoreError) -> Duration {
+    if let CoreError::RateLimited {
+        retry_after_sec: Some(secs),
+        ..
+    } = error
+    {
+        return Duration::from_secs(*secs);
+    }
+    if let CoreError::StreamBusy {
+        retry_after_sec: Some(secs),
+        ..
+    } = error
+    {
+        return Duration::from_secs(*secs);
+    }
+    let jitter = chrono::Utc::now()
+        .timestamp_nanos_opt()
+        .unwrap_or(0)
+        .rem_euclid(100) as f64
+        / 100.0;
+    policy.delay_for_attempt(failures, jitter)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
     use std::time::Duration;
     use warp::Filter;
 
@@ -1451,6 +1514,14 @@ mod tests {
             ),
             Err(CoreError::Validation { .. })
         ));
+        assert!(matches!(
+            core.set_session("token".to_string(), "http://example.test".to_string(), true),
+            Err(CoreError::Validation { .. })
+        ));
+        assert!(matches!(
+            core.set_session("token".to_string(), "ftp://example.test".to_string(), true),
+            Err(CoreError::Validation { .. })
+        ));
     }
 
     #[tokio::test]
@@ -1510,6 +1581,46 @@ mod tests {
         ));
         assert_eq!(error.code(), "UNAUTHENTICATED");
         assert!(!format!("{error:?}").contains(secret));
+    }
+
+    #[tokio::test]
+    async fn rate_limited_and_internal_error_bodies_never_leak_into_details() {
+        let secret = "server-echoed-private-input";
+        let cases = [
+            (
+                warp::http::StatusCode::TOO_MANY_REQUESTS,
+                json!({
+                    "code": "RATE_LIMITED",
+                    "message": secret,
+                    "detail": secret,
+                    "retry_after_sec": 7,
+                }),
+                "RATE_LIMITED",
+                Some(7u64),
+            ),
+            (
+                warp::http::StatusCode::INTERNAL_SERVER_ERROR,
+                json!({ "code": "INTERNAL", "message": secret, "detail": secret }),
+                "INTERNAL",
+                None,
+            ),
+        ];
+        for (status, body, expected_code, expected_retry_after) in cases {
+            let route =
+                warp::any().map(move || warp::reply::with_status(warp::reply::json(&body), status));
+            let (address, server) = warp::serve(route).bind_ephemeral(([127, 0, 0, 1], 0));
+            let server_task = tokio::spawn(server);
+            let response = Client::new()
+                .get(format!("http://{address}"))
+                .send()
+                .await
+                .unwrap();
+            let error = response_error(response).await;
+            server_task.abort();
+            assert_eq!(error.code(), expected_code);
+            assert_eq!(error.retry_after_sec(), expected_retry_after);
+            assert!(!format!("{error:?}").contains(secret));
+        }
     }
 
     #[tokio::test]
@@ -1707,6 +1818,162 @@ mod tests {
         server_task.abort();
     }
 
+    #[tokio::test]
+    async fn sync_history_walks_keyset_pages_and_purges_tombstoned_conversation_data() {
+        use std::collections::HashMap;
+
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let requests_route = Arc::clone(&requests);
+        let conversations = warp::path!("v1" / "conversations")
+            .and(warp::get())
+            .and(warp::query::<HashMap<String, String>>())
+            .map(move |query: HashMap<String, String>| {
+                let before_updated_at = query.get("before_updated_at").cloned();
+                let before_id = query.get("before_id").cloned();
+                requests_route
+                    .lock()
+                    .unwrap()
+                    .push((before_updated_at.clone(), before_id.clone()));
+                if before_updated_at.is_none() {
+                    warp::reply::json(&json!([
+                        {
+                            "id": "c-new",
+                            "title": "New",
+                            "active_language": "en",
+                            "study_mode_default": false,
+                            "created_at": "2026-01-01T00:00:00Z",
+                            "updated_at": "2026-01-03T00:00:00Z",
+                            "deleted_at": null
+                        },
+                        {
+                            "id": "c-old",
+                            "title": "Old",
+                            "active_language": "en",
+                            "study_mode_default": false,
+                            "created_at": "2026-01-01T00:00:00Z",
+                            "updated_at": "2026-01-02T00:00:00Z",
+                            "deleted_at": null
+                        }
+                    ]))
+                } else {
+                    warp::reply::json(&json!([
+                        {
+                            "id": "c-tomb",
+                            "title": "Gone",
+                            "active_language": "en",
+                            "study_mode_default": false,
+                            "created_at": "2026-01-01T00:00:00Z",
+                            "updated_at": "2026-01-01T00:00:00Z",
+                            "deleted_at": "2026-01-04T00:00:00Z"
+                        }
+                    ]))
+                }
+            });
+        let messages = warp::path!("v1" / "conversations" / String / "messages")
+            .and(warp::get())
+            .map(|_| warp::reply::json(&json!([])));
+        let (address, server) =
+            warp::serve(conversations.or(messages)).bind_ephemeral(([127, 0, 0, 1], 0));
+        let server_task = tokio::spawn(server);
+        let temp_dir = tempfile::tempdir().unwrap();
+        let db_file = temp_dir.path().join("keyset_walk.db");
+        let core = RuoCore::open(db_file.to_str().unwrap().to_string(), vec![0x42; 32]).unwrap();
+        core.db
+            .create_conversation("c-tomb", "Gone", "en", false)
+            .unwrap();
+        core.db
+            .insert_message(&LocalMessage {
+                id: "m-tomb".to_string(),
+                server_id: None,
+                conversation_id: "c-tomb".to_string(),
+                client_msg_id: Some("m-tomb".to_string()),
+                role: MessageRole::User,
+                content_md: "lihim na tanong".to_string(),
+                status: LocalMessageStatus::Sent,
+                citations_json: None,
+                parent_message_id: None,
+                created_at_ms: 1,
+                created_at_us: 1_000,
+            })
+            .unwrap();
+        core.db
+            .save_draft("c-tomb", "draft na dapat mawala")
+            .unwrap();
+        core.db
+            .queue_message(&OutboundRequest {
+                client_msg_id: "out-tomb".to_string(),
+                conversation_id: "c-tomb".to_string(),
+                content: "naka-queue".to_string(),
+                parent_message_id: None,
+                attachment_ids: vec![],
+                intent: None,
+                study_mode: false,
+            })
+            .unwrap();
+        core.set_session("test-token".to_string(), format!("http://{address}"), true)
+            .unwrap();
+        let listener = Arc::new(RecordingSyncListener {
+            completed: AtomicBool::new(false),
+            error_code: Mutex::new(None),
+        });
+
+        core.sync_history(
+            HistorySyncConfig {
+                conversation_page_size: 2,
+                message_page_size: 10,
+                offline_recent_conversations: 10,
+                offline_recent_messages_per_conversation: 10,
+            },
+            listener.clone(),
+        )
+        .unwrap();
+        for _ in 0..50 {
+            if listener.completed.load(Ordering::SeqCst)
+                || listener.error_code.lock().unwrap().is_some()
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+
+        assert!(listener.completed.load(Ordering::SeqCst));
+        assert!(listener.error_code.lock().unwrap().is_none());
+        let recorded = requests.lock().unwrap().clone();
+        assert_eq!(recorded.len(), 2, "expected exactly two conversation pages");
+        assert_eq!(recorded[0], (None, None));
+        assert_eq!(
+            recorded[1],
+            (
+                Some("2026-01-02T00:00:00.000000Z".to_string()),
+                Some("c-old".to_string())
+            )
+        );
+
+        let visible = core.list_conversations(None, 10, None, None).unwrap();
+        assert_eq!(
+            visible
+                .iter()
+                .map(|conversation| conversation.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["c-new", "c-old"]
+        );
+        let all = core
+            .db
+            .list_conversations(None, 10, None, None, true)
+            .unwrap();
+        assert!(all.iter().any(|conversation| {
+            conversation.id == "c-tomb" && conversation.deleted_at_ms.is_some()
+        }));
+        assert!(core
+            .db
+            .list_messages("c-tomb", 10, None, None)
+            .unwrap()
+            .is_empty());
+        assert!(core.db.get_draft("c-tomb").unwrap().is_none());
+        assert!(core.db.outbox_state(None).unwrap().is_empty());
+        server_task.abort();
+    }
+
     #[test]
     fn sync_configuration_rejects_zero_offline_cache_bounds() {
         let config = HistorySyncConfig {
@@ -1869,6 +2136,387 @@ mod tests {
         assert_eq!(assistant.role, MessageRole::Assistant);
         assert_eq!(assistant.status, LocalMessageStatus::Sent);
         assert_eq!(assistant.content_md, "answer");
+        server_task.abort();
+    }
+
+    #[tokio::test]
+    async fn stream_conflict_is_scoped_per_conversation_and_released_after_done() {
+        let route = warp::path!("v1" / "conversations" / String / "messages")
+            .and(warp::post())
+            .and(warp::body::json::<Value>())
+            .map(|conversation_id: String, body: Value| {
+                let client_msg_id = body["client_msg_id"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_string();
+                let hang = conversation_id == "conv-hang";
+                let meta = format!(
+                    r#"{{"client_msg_id":"{client_msg_id}","user_message_id":"user-{client_msg_id}","assistant_message_id":"assistant-{client_msg_id}"}}"#
+                );
+                let done = format!(
+                    r#"{{"assistant_message_id":"assistant-{client_msg_id}","replayed":false}}"#
+                );
+                let stream = async_stream::stream! {
+                    yield Ok::<_, warp::Error>(warp::sse::Event::default().event("meta").data(meta));
+                    if hang {
+                        futures_util::future::pending::<()>().await;
+                    } else {
+                        yield Ok::<_, warp::Error>(warp::sse::Event::default().event("delta").data(
+                            r#"{"text":"sagot"}"#,
+                        ));
+                        yield Ok::<_, warp::Error>(warp::sse::Event::default().event("done").data(done));
+                    }
+                };
+                warp::sse::reply(warp::sse::keep_alive().stream(stream))
+            });
+        let (address, server) = warp::serve(route).bind_ephemeral(([127, 0, 0, 1], 0));
+        let server_task = tokio::spawn(server);
+        let temp_dir = tempfile::tempdir().unwrap();
+        let db_file = temp_dir.path().join("stream_conflict_scope.db");
+        let core = RuoCore::open(db_file.to_str().unwrap().to_string(), vec![0x42; 32]).unwrap();
+        for conversation_id in ["conv-1", "conv-hang", "conv-2"] {
+            core.db
+                .create_conversation(conversation_id, "Study", "en", false)
+                .unwrap();
+        }
+        core.set_session("test-token".to_string(), format!("http://{address}"), true)
+            .unwrap();
+        let request = |conversation_id: &str, client_msg_id: &str| OutboundRequest {
+            client_msg_id: client_msg_id.to_string(),
+            conversation_id: conversation_id.to_string(),
+            content: "hello".to_string(),
+            parent_message_id: None,
+            attachment_ids: vec![],
+            intent: None,
+            study_mode: false,
+        };
+        let listener = || {
+            Arc::new(RecordingStreamListener {
+                done: AtomicBool::new(false),
+                error_code: Mutex::new(None),
+            })
+        };
+
+        let first = listener();
+        core.stream_message(request("conv-1", "client-1"), first.clone())
+            .unwrap();
+        for _ in 0..50 {
+            if first.done.load(Ordering::SeqCst) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(first.done.load(Ordering::SeqCst));
+
+        let second = listener();
+        let mut requeued = false;
+        for _ in 0..50 {
+            match core.stream_message(request("conv-1", "client-2"), second.clone()) {
+                Ok(()) => {
+                    requeued = true;
+                    break;
+                }
+                Err(CoreError::Conflict { .. }) => {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+                Err(other) => panic!("unexpected stream registration error: {other:?}"),
+            }
+        }
+        assert!(requeued, "conversation slot was not released after done");
+        for _ in 0..50 {
+            if second.done.load(Ordering::SeqCst) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(second.done.load(Ordering::SeqCst));
+
+        let hanging = listener();
+        core.stream_message(request("conv-hang", "client-3"), hanging.clone())
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+
+        let other_conversation = listener();
+        core.stream_message(request("conv-2", "client-4"), other_conversation.clone())
+            .unwrap();
+        for _ in 0..50 {
+            if other_conversation.done.load(Ordering::SeqCst) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(other_conversation.done.load(Ordering::SeqCst));
+
+        assert!(matches!(
+            core.stream_message(request("conv-hang", "client-5"), hanging.clone()),
+            Err(CoreError::Conflict { .. })
+        ));
+        assert!(core.cancel_stream("client-3".to_string()));
+        for _ in 0..50 {
+            if hanging.error_code.lock().unwrap().as_deref() == Some("CANCELLED") {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(
+            hanging.error_code.lock().unwrap().as_deref(),
+            Some("CANCELLED")
+        );
+        server_task.abort();
+    }
+
+    #[tokio::test]
+    async fn mid_stream_drop_retries_with_same_id_and_keeps_one_message_pair() {
+        let attempts = Arc::new(AtomicU32::new(0));
+        let attempts_route = Arc::clone(&attempts);
+        let route = warp::path!("v1" / "conversations" / String / "messages")
+            .and(warp::post())
+            .and(warp::body::json::<Value>())
+            .map(move |_conversation_id: String, body: Value| {
+                let client_msg_id = body["client_msg_id"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_string();
+                let replayed = attempts_route.fetch_add(1, Ordering::SeqCst) > 0;
+                let meta = format!(
+                    r#"{{"client_msg_id":"{client_msg_id}","user_message_id":"user-{client_msg_id}","assistant_message_id":"assistant-{client_msg_id}","replayed":{replayed}}}"#
+                );
+                let delta = if replayed {
+                    r#"{"text":"Kumusta, paano ka na?"}"#
+                } else {
+                    r#"{"text":"Putas"}"#
+                };
+                let done = format!(
+                    r#"{{"assistant_message_id":"assistant-{client_msg_id}","replayed":{replayed}}}"#
+                );
+                let stream = async_stream::stream! {
+                    yield Ok::<_, warp::Error>(warp::sse::Event::default().event("meta").data(meta));
+                    yield Ok::<_, warp::Error>(warp::sse::Event::default().event("delta").data(delta));
+                    if replayed {
+                        yield Ok::<_, warp::Error>(warp::sse::Event::default().event("done").data(done));
+                    }
+                    // First attempt ends here without done: a mid-delta drop the client must retry.
+                };
+                warp::sse::reply(warp::sse::keep_alive().stream(stream))
+            });
+        let (address, server) = warp::serve(route).bind_ephemeral(([127, 0, 0, 1], 0));
+        let server_task = tokio::spawn(server);
+        let temp_dir = tempfile::tempdir().unwrap();
+        let db_file = temp_dir.path().join("stream_retry.db");
+        let core = RuoCore::open(db_file.to_str().unwrap().to_string(), vec![0x42; 32]).unwrap();
+        core.db
+            .create_conversation("conv-1", "Study", "en", false)
+            .unwrap();
+        core.set_session("test-token".to_string(), format!("http://{address}"), true)
+            .unwrap();
+        let listener = Arc::new(RecordingStreamListener {
+            done: AtomicBool::new(false),
+            error_code: Mutex::new(None),
+        });
+        let request = OutboundRequest {
+            client_msg_id: "client-retry".to_string(),
+            conversation_id: "conv-1".to_string(),
+            content: "hello".to_string(),
+            parent_message_id: None,
+            attachment_ids: vec![],
+            intent: None,
+            study_mode: false,
+        };
+        core.stream_message(request, listener.clone()).unwrap();
+        for _ in 0..200 {
+            if listener.done.load(Ordering::SeqCst) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(listener.done.load(Ordering::SeqCst), "retry never finished");
+        assert_eq!(listener.error_code.lock().unwrap().as_deref(), None);
+        assert_eq!(attempts.load(Ordering::SeqCst), 2, "expected one retry");
+
+        let messages = core.db.list_messages("conv-1", 10, None, None).unwrap();
+        let users: Vec<&LocalMessage> = messages
+            .iter()
+            .filter(|message| message.role == MessageRole::User)
+            .collect();
+        let assistants: Vec<&LocalMessage> = messages
+            .iter()
+            .filter(|message| message.role == MessageRole::Assistant)
+            .collect();
+        assert_eq!(users.len(), 1, "retry must not duplicate the user message");
+        assert_eq!(
+            assistants.len(),
+            1,
+            "retry must not duplicate the assistant message"
+        );
+        assert_eq!(users[0].content_md, "hello");
+        assert_eq!(
+            assistants[0].content_md, "Kumusta, paano ka na?",
+            "replayed reply must replace the partial delta"
+        );
+        assert_eq!(users[0].status, LocalMessageStatus::Sent);
+        assert_eq!(assistants[0].status, LocalMessageStatus::Sent);
+        server_task.abort();
+    }
+
+    #[tokio::test]
+    async fn stream_in_progress_waits_retry_after_then_completes_with_one_message_pair() {
+        let attempts = Arc::new(AtomicU32::new(0));
+        let attempt_times = Arc::new(Mutex::new(Vec::<std::time::Instant>::new()));
+        let attempts_route = Arc::clone(&attempts);
+        let attempt_times_route = Arc::clone(&attempt_times);
+        let route = warp::path!("v1" / "conversations" / String / "messages")
+            .and(warp::post())
+            .and(warp::body::json::<Value>())
+            .map(move |_conversation_id: String, body: Value| {
+                let client_msg_id = body["client_msg_id"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_string();
+                let attempt = attempts_route.fetch_add(1, Ordering::SeqCst);
+                attempt_times_route
+                    .lock()
+                    .unwrap()
+                    .push(std::time::Instant::now());
+                let stream = async_stream::stream! {
+                    if attempt == 0 {
+                        yield Ok::<_, warp::Error>(warp::sse::Event::default().event("error").data(
+                            r#"{"code":"STREAM_IN_PROGRESS","message":"The original request is still in progress.","retryable":true,"retry_after_sec":1}"#,
+                        ));
+                    } else {
+                        yield Ok::<_, warp::Error>(warp::sse::Event::default().event("meta").data(
+                            format!(r#"{{"client_msg_id":"{client_msg_id}","user_message_id":"user-{client_msg_id}","assistant_message_id":"assistant-{client_msg_id}","replayed":true}}"#),
+                        ));
+                        yield Ok::<_, warp::Error>(warp::sse::Event::default().event("delta").data(
+                            r#"{"text":"Kumusta, paano ka na?"}"#,
+                        ));
+                        yield Ok::<_, warp::Error>(warp::sse::Event::default().event("done").data(
+                            format!(r#"{{"assistant_message_id":"assistant-{client_msg_id}","replayed":true}}"#),
+                        ));
+                    }
+                };
+                warp::sse::reply(warp::sse::keep_alive().stream(stream))
+            });
+        let (address, server) = warp::serve(route).bind_ephemeral(([127, 0, 0, 1], 0));
+        let server_task = tokio::spawn(server);
+        let temp_dir = tempfile::tempdir().unwrap();
+        let db_file = temp_dir.path().join("stream_in_progress.db");
+        let core = RuoCore::open(db_file.to_str().unwrap().to_string(), vec![0x42; 32]).unwrap();
+        core.db
+            .create_conversation("conv-1", "Study", "en", false)
+            .unwrap();
+        core.set_session("test-token".to_string(), format!("http://{address}"), true)
+            .unwrap();
+        let listener = Arc::new(RecordingStreamListener {
+            done: AtomicBool::new(false),
+            error_code: Mutex::new(None),
+        });
+        core.stream_message(
+            OutboundRequest {
+                client_msg_id: "client-in-progress".to_string(),
+                conversation_id: "conv-1".to_string(),
+                content: "hello".to_string(),
+                parent_message_id: None,
+                attachment_ids: vec![],
+                intent: None,
+                study_mode: false,
+            },
+            listener.clone(),
+        )
+        .unwrap();
+        for _ in 0..200 {
+            if listener.done.load(Ordering::SeqCst) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(
+            listener.done.load(Ordering::SeqCst),
+            "retry after STREAM_IN_PROGRESS never finished"
+        );
+        assert_eq!(listener.error_code.lock().unwrap().as_deref(), None);
+        assert_eq!(attempts.load(Ordering::SeqCst), 2);
+        let times = attempt_times.lock().unwrap();
+        assert_eq!(times.len(), 2);
+        let gap = times[1].duration_since(times[0]);
+        assert!(
+            gap >= Duration::from_millis(900),
+            "retry must wait out retry_after_sec, waited {gap:?}"
+        );
+        drop(times);
+
+        let messages = core.db.list_messages("conv-1", 10, None, None).unwrap();
+        assert_eq!(
+            messages.len(),
+            2,
+            "retry must keep exactly one message pair"
+        );
+        assert_eq!(messages[0].role, MessageRole::User);
+        assert_eq!(messages[1].role, MessageRole::Assistant);
+        assert_eq!(messages[1].content_md, "Kumusta, paano ka na?");
+        assert_eq!(messages[1].status, LocalMessageStatus::Sent);
+        server_task.abort();
+    }
+
+    #[tokio::test]
+    async fn stream_in_progress_retries_are_bounded_and_surface_rate_limited() {
+        let attempts = Arc::new(AtomicU32::new(0));
+        let attempts_route = Arc::clone(&attempts);
+        let route = warp::path!("v1" / "conversations" / String / "messages")
+            .and(warp::post())
+            .and(warp::body::json::<Value>())
+            .map(move |_conversation_id: String, _body: Value| {
+                attempts_route.fetch_add(1, Ordering::SeqCst);
+                let stream = async_stream::stream! {
+                    yield Ok::<_, warp::Error>(warp::sse::Event::default().event("error").data(
+                        r#"{"code":"STREAM_IN_PROGRESS","message":"The original request is still in progress.","retryable":true,"retry_after_sec":0}"#,
+                    ));
+                };
+                warp::sse::reply(warp::sse::keep_alive().stream(stream))
+            });
+        let (address, server) = warp::serve(route).bind_ephemeral(([127, 0, 0, 1], 0));
+        let server_task = tokio::spawn(server);
+        let temp_dir = tempfile::tempdir().unwrap();
+        let db_file = temp_dir.path().join("stream_in_progress_bounded.db");
+        let core = RuoCore::open(db_file.to_str().unwrap().to_string(), vec![0x42; 32]).unwrap();
+        core.db
+            .create_conversation("conv-1", "Study", "en", false)
+            .unwrap();
+        core.set_session("test-token".to_string(), format!("http://{address}"), true)
+            .unwrap();
+        let listener = Arc::new(RecordingStreamListener {
+            done: AtomicBool::new(false),
+            error_code: Mutex::new(None),
+        });
+        core.stream_message(
+            OutboundRequest {
+                client_msg_id: "client-bounded".to_string(),
+                conversation_id: "conv-1".to_string(),
+                content: "hello".to_string(),
+                parent_message_id: None,
+                attachment_ids: vec![],
+                intent: None,
+                study_mode: false,
+            },
+            listener.clone(),
+        )
+        .unwrap();
+        for _ in 0..200 {
+            if listener.error_code.lock().unwrap().is_some() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(
+            listener.error_code.lock().unwrap().as_deref(),
+            Some("STREAM_BUSY"),
+            "exhausted STREAM_IN_PROGRESS retries must surface STREAM_BUSY"
+        );
+        assert!(!listener.done.load(Ordering::SeqCst));
+        assert_eq!(
+            attempts.load(Ordering::SeqCst),
+            5,
+            "retries must stop at BackoffPolicy::max_attempts"
+        );
         server_task.abort();
     }
 }

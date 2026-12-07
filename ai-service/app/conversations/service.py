@@ -24,6 +24,16 @@ from app.providers.registry import get_model_provider
 from app.safety.quotas import check_and_increment_quota
 
 
+def _naive_utc(value: datetime | None) -> datetime | None:
+    # Timestamp columns are naive UTC; clients often echo cursors as aware `...Z` values.
+    if value is not None and value.tzinfo is not None:
+        try:
+            return value.astimezone(UTC).replace(tzinfo=None)
+        except (OSError, OverflowError, ValueError) as exc:
+            raise AppException(422, "INVALID_CURSOR", "Invalid Cursor", "Invalid cursor timestamp.") from exc
+    return value
+
+
 async def get_current_user_id(request: Request) -> str:
     auth_header = request.headers.get("Authorization")
     if not auth_header or not auth_header.startswith("Bearer "):
@@ -49,6 +59,7 @@ async def list_conversations(
     before_id: str | None = None,
     include_deleted: bool = False,
 ) -> list[ConversationResponse]:
+    before_updated_at = _naive_utc(before_updated_at)
     stmt = select(Conversation).where(Conversation.user_id == user_id)
     if not include_deleted:
         stmt = stmt.where(Conversation.deleted_at.is_(None))
@@ -126,6 +137,7 @@ async def list_messages(
     before_created_at: datetime | None = None,
     before_id: str | None = None,
 ) -> list[MessageItem]:
+    before_created_at = _naive_utc(before_created_at)
     conversation = await session.scalar(
         select(Conversation).where(
             Conversation.id == conversation_id,

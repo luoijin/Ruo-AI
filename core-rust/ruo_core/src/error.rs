@@ -17,6 +17,12 @@ pub enum CoreError {
         retry_after_sec: Option<u64>,
     },
 
+    #[error("The original stream is still in progress")]
+    StreamBusy {
+        details: String,
+        retry_after_sec: Option<u64>,
+    },
+
     #[error("Network request failed")]
     Network {
         details: String,
@@ -74,13 +80,14 @@ impl CoreError {
                 details: DETAILS.to_string(),
                 retry_after_sec,
             },
+            "STREAM_IN_PROGRESS" => Self::StreamBusy {
+                details: DETAILS.to_string(),
+                retry_after_sec,
+            },
             "NOT_FOUND" | "CONVERSATION_NOT_FOUND" => Self::NotFound {
                 details: DETAILS.to_string(),
             },
-            "CONFLICT"
-            | "CONVERSATION_ID_CONFLICT"
-            | "IDEMPOTENCY_CONFLICT"
-            | "STREAM_IN_PROGRESS" => Self::Conflict {
+            "CONFLICT" | "CONVERSATION_ID_CONFLICT" | "IDEMPOTENCY_CONFLICT" => Self::Conflict {
                 details: DETAILS.to_string(),
             },
             "VALIDATION" | "INVALID_CURSOR" => Self::Validation {
@@ -102,6 +109,7 @@ impl CoreError {
             Self::Unauthenticated { .. } => "UNAUTHENTICATED",
             Self::QuotaExceeded { .. } => "QUOTA_EXCEEDED",
             Self::RateLimited { .. } => "RATE_LIMITED",
+            Self::StreamBusy { .. } => "STREAM_BUSY",
             Self::Network { .. } => "NETWORK",
             Self::Cancelled { .. } => "CANCELLED",
             Self::Validation { .. } => "VALIDATION",
@@ -118,7 +126,7 @@ impl CoreError {
 
     pub fn retryable(&self) -> bool {
         match self {
-            Self::RateLimited { .. } => true,
+            Self::RateLimited { .. } | Self::StreamBusy { .. } => true,
             Self::Network { retryable, .. } | Self::Internal { retryable, .. } => *retryable,
             Self::Unauthenticated { .. }
             | Self::QuotaExceeded { .. }
@@ -140,6 +148,9 @@ impl CoreError {
                 retry_after_sec, ..
             }
             | Self::RateLimited {
+                retry_after_sec, ..
+            }
+            | Self::StreamBusy {
                 retry_after_sec, ..
             }
             | Self::Network {
@@ -167,5 +178,20 @@ mod tests {
             CoreError::from_code("IDEMPOTENCY_CONFLICT", false, None),
             CoreError::Conflict { .. }
         ));
+    }
+
+    #[test]
+    fn stream_in_progress_maps_to_retryable_stream_busy_with_retry_after() {
+        let error = CoreError::from_code("STREAM_IN_PROGRESS", true, Some(1));
+        assert!(matches!(
+            error,
+            CoreError::StreamBusy {
+                retry_after_sec: Some(1),
+                ..
+            }
+        ));
+        assert!(error.retryable());
+        assert_eq!(error.code(), "STREAM_BUSY");
+        assert_eq!(error.retry_after_sec(), Some(1));
     }
 }
