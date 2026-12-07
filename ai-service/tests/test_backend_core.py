@@ -1250,3 +1250,90 @@ async def test_non_final_rows_expose_status_and_stay_out_of_provider_history(cli
     history_contents = provider.histories[-1]
     assert all(streaming_partial not in content for content in history_contents)
     assert all(failed_partial not in content for content in history_contents)
+
+
+class _SlowFirstChunkProvider(FakeProvider):
+    """Delays before its first chunk so SSE status keep-alives are emitted."""
+
+    async def stream_chat(self, request: ChatRequest):
+        await asyncio.sleep(0.12)
+        yield ChatChunk(text="Ready.", model_used="slow-model", fallback=False)
+        yield ChatChunk(text="", finish_reason="stop", input_tokens=5, output_tokens=2, model_used="slow-model")
+
+
+@pytest.mark.asyncio
+async def test_sse_status_keepalive_emitted_while_waiting_and_never_after_done(client: AsyncClient, monkeypatch):
+    monkeypatch.setattr("app.conversations.service.get_model_provider", lambda: _SlowFirstChunkProvider())
+    monkeypatch.setattr("app.conversations.service.settings.SSE_KEEPALIVE_INTERVAL_SECONDS", 0.04)
+
+    user_id = f"keepalive_{uuid.uuid4().hex[:8]}"
+    async with async_session_maker() as session:
+        session.add(User(id=user_id, email=f"{user_id}@example.com"))
+        await session.commit()
+
+    token, _ = create_access_token(user_id)
+    headers = {"Authorization": f"Bearer {token}"}
+    conversation_id = str(uuid.uuid4())
+    await client.post("/v1/conversations", headers=headers, json={"conversation_id": conversation_id})
+
+    resp = await client.post(
+        f"/v1/conversations/{conversation_id}/messages",
+        headers=headers,
+        json={"client_msg_id": f"keepalive-{uuid.uuid4().hex}", "content": "Hello"},
+    )
+    assert resp.status_code == 200
+    assert ": keep-alive\n\n" in resp.text
+    events = _sse_events(resp.text)
+    event_names = [name for name, _ in events]
+    assert "status" in event_names
+    done_index = event_names.index("done")
+    assert all(name != "status" for name in event_names[done_index:])
+    status_payload = next(data for name, data in events if name == "status")
+    assert status_payload["state"] == "working"
+    assert status_payload["assistant_message_id"]
+
+
+@pytest.mark.asyncio
+async def test_gemini_provider_fallback_on_503_uses_minimal_thinking(monkeypatch):
+    monkeypatch.setattr("app.providers.gemini.settings.GEMINI_CHAT_MODEL", "gemini-3.5-flash-lite")
+    monkeypatch.setattr("app.providers.gemini.settings.GEMINI_FALLBACK_MODEL", "gemini-3.5-flash")
+    provider = GeminiProvider(api_key="test_api_key")
+    calls: list[tuple[str, dict]] = []
+
+    class MockStreamResponse:
+        def __init__(self, status_code: int):
+            self.status_code = status_code
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc_val, exc_tb):
+            pass
+
+        async def aiter_lines(self):
+            yield f"data: {json.dumps({'candidates': [{'content': {'parts': [{'text': 'Fallback ok'}]}}]})}"
+            yield f"data: {json.dumps({'candidates': [{'finishReason': 'STOP'}], 'usageMetadata': {'promptTokenCount': 3, 'candidatesTokenCount': 2}})}"
+
+    class MockClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc_val, exc_tb):
+            pass
+
+        def stream(self, method, url, **kwargs):
+            calls.append((url, kwargs.get("json", {})))
+            if "gemini-3.5-flash-lite" in url:
+                return MockStreamResponse(503)
+            return MockStreamResponse(200)
+
+    import httpx
+
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: MockClient())
+    chunks = [chunk async for chunk in provider.stream_chat(ChatRequest(messages=[{"role": "user", "content": "Hi"}]))]
+
+    assert any("gemini-3.5-flash-lite" in url for url, _ in calls)
+    fallback_calls = [(url, payload) for url, payload in calls if "gemini-3.5-flash:" in url]
+    assert len(fallback_calls) == 1
+    assert fallback_calls[0][1]["generationConfig"]["thinkingConfig"] == {"thinkingLevel": "MINIMAL"}
+    assert any(c.text == "Fallback ok" and c.fallback is True and c.model_used == "gemini-3.5-flash" for c in chunks)

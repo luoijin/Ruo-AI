@@ -35,8 +35,12 @@ class Settings(BaseSettings):
     # Providers
     MODEL_PROVIDER: str = Field(default="fake")  # "fake" or "gemini"
     GEMINI_API_KEY: str = Field(default="")
-    GEMINI_CHAT_MODEL: str = Field(default="gemini-4-hydrogen")  # verified model name
-    GEMINI_FALLBACK_MODEL: str | None = Field(default=None)  # unconfigured (UNVERIFIED)
+    GEMINI_CHAT_MODEL: str = Field(default="gemini-3.5-flash-lite")  # verified live 2026-12-07 (TTFT ~0.9-1.2s)
+    GEMINI_FALLBACK_MODEL: str | None = Field(
+        default="gemini-3.5-flash"
+    )  # verified live 2026-12-07 with MINIMAL thinking
+    GEMINI_THINKING_LEVEL: str | None = Field(default=None)
+    SSE_KEEPALIVE_INTERVAL_SECONDS: int = Field(default=15, ge=0)
 
     # Email
     EMAIL_FROM: str = Field(default="no-reply@ruo.ai")
