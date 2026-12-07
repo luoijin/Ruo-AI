@@ -3,7 +3,7 @@
 - **Purpose:** Define all /v1 endpoints, SSE events, error format, idempotency and versioning. Canonical home for the API.
 - **Audience:** Backend and client engineers, agents.
 - **Status:** Draft
-- **Last updated:** 2026-12-03
+- **Last updated:** 2026-12-07
 - **Related docs:** [DATA_MODEL](DATA_MODEL.md), [RUST_CORE](RUST_CORE.md), [AI_PIPELINE](AI_PIPELINE.md), [SECURITY_PRIVACY](SECURITY_PRIVACY.md)
 
 All endpoints live under `/v1` [v1]. Numeric defaults are starting points to tune. Contracts stay gateway-ready.
@@ -79,19 +79,19 @@ SSE `error` events carry `{"code","message","retryable","retry_after_sec"}` (`re
 |---|---|---|
 | `CONVERSATION_NOT_FOUND` | false | Conversation missing or not owned |
 | `IDEMPOTENCY_CONFLICT` | false | Same `client_msg_id` reused with different content/conversation |
-| `STREAM_IN_PROGRESS` | true | Original send still active; `retry_after_sec=1`; retry the same `client_msg_id` |
+| `STREAM_IN_PROGRESS` | true | Original send still active; `retry_after_sec=1`; retry the same `client_msg_id`. Rust maps this server code to client `STREAM_BUSY`, not `CONFLICT`. |
 | `QUOTA_EXCEEDED` | false | Daily quota exhausted; `retry_after_sec` may carry retry time; not charged again on retry |
 | `RATE_LIMIT_EXCEEDED` | true | Provider rate limit passthrough; `retry_after_sec=30` |
 | `INTERNAL_ERROR` | true | Unexpected failure; no raw provider/network detail |
 
 Additionally, any backend `AppException.code` raised mid-stream is passed through as the SSE `code` with `retryable = code != "QUOTA_EXCEEDED"` and `retry_after_sec` from the error extra (currently `AI_PROVIDER_ERROR`, `AI_PROVIDER_UNAVAILABLE`, `PROVIDER_KEY_MISSING` from `GeminiProvider`); clients must tolerate unknown codes (map to `INTERNAL`).
 
-Client mapping (backend code -> `CoreError`, `docs/RUST_CORE.md`): `RATE_LIMIT_EXCEEDED` -> `RATE_LIMITED`; `QUOTA_EXCEEDED` stays `QUOTA_EXCEEDED`. Non-SSE HTTP failures use problem-details codes (e.g. `UNAUTHORIZED`, `INVALID_TOKEN`, `INVALID_REFRESH_TOKEN`, `TOKEN_EXPIRED`, `TOKEN_REVOKED`, `CONVERSATION_ID_CONFLICT`, `INVALID_CURSOR`, `AppException`-based 422s; note plain FastAPI request-validation 422 currently returns `application/json` `{"detail":[...]}`, not problem+json), distinct from the SSE list above; the Rust client normalizes auth failures to `UNAUTHENTICATED`.
+Client mapping (backend code -> `CoreError`, `docs/RUST_CORE.md`): `RATE_LIMIT_EXCEEDED` -> `RATE_LIMITED`; `QUOTA_EXCEEDED` stays `QUOTA_EXCEEDED`; **`STREAM_IN_PROGRESS` -> `STREAM_BUSY`, not `CONFLICT`**; `IDEMPOTENCY_CONFLICT` -> `CONFLICT`. `STREAM_IN_PROGRESS` is the server SSE code; `STREAM_BUSY` is the Rust/client code surfaced after Rust's bounded `STREAM_IN_PROGRESS` retries are exhausted. Non-SSE HTTP failures use problem-details codes (e.g. `UNAUTHORIZED`, `INVALID_TOKEN`, `INVALID_REFRESH_TOKEN`, `TOKEN_EXPIRED`, `TOKEN_REVOKED`, `CONVERSATION_ID_CONFLICT`, `INVALID_CURSOR`, `AppException`-based 422s; note plain FastAPI request-validation 422 currently returns `application/json` `{"detail":[...]}`, not problem+json), distinct from the SSE list above; the Rust client normalizes auth failures to `UNAUTHENTICATED`.
 
 ## Idempotency [v1]
 `messages.client_msg_id` is unique. The client-generated `client_msg_id` identifies the send and is the client-side stream handle; database `messages.id` values are server IDs and are returned separately as `user_message_id` and `assistant_message_id`. An assistant row uses `asst_{client_msg_id}` as its unique client idempotency key.
 
-A send persists its user row and streaming assistant placeholder before emitting deltas. A retry with the same `client_msg_id` returns a full replay when complete; while the original is active it returns `STREAM_IN_PROGRESS` with `retryable=true` and `retry_after_sec`; after a failed stream it restarts generation using the same rows and does not charge quota again. The assistant row's final content and `complete` state are committed before the `done` event. Retries never create another user or assistant row. Mid-stream continuation from a byte/event cursor is not promised. Outbox replays rely on this behavior ([DATA_MODEL](DATA_MODEL.md)).
+A send persists its user row and streaming assistant placeholder before emitting deltas. A retry with the same `client_msg_id` returns a full replay when complete; while the original is active it returns `STREAM_IN_PROGRESS` with `retryable=true` and `retry_after_sec`; after a failed stream it restarts generation using the same rows and does not charge quota again. Rust retries `STREAM_IN_PROGRESS` with the same `client_msg_id`, using `retry_after_sec` when supplied or bounded backoff otherwise; it surfaces retryable **`STREAM_BUSY`, not `CONFLICT`, only after bounded attempts are exhausted**. The assistant row's final content and `complete` state are committed before the `done` event. Retries never create another user or assistant row. Mid-stream continuation from a byte/event cursor is not promised. Outbox replays rely on this behavior ([DATA_MODEL](DATA_MODEL.md)).
 
 ## Versioning rules [v1]
 - Breaking changes require `/v2` paths; additive changes (new optional fields, new SSE events) stay in `/v1`.
