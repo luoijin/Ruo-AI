@@ -18,7 +18,7 @@ Every merged change updates this file under `[Unreleased]`.
 
 ## [Unreleased]
 ### Added
-- **Deadline integration PR #26:** merged PRs #17-#25 + `agent/rust/gate3a-pr4-retry` in required order; conflict/status + CHANGELOG union; explicit Android `STREAM_BUSY`; invalid-cursor fix; contract corrections; `docs/PHASE-1-STATUS.md`, `docs/MULTI_AGENT.md`, `docs/RESUME.md`, `AGENTS.md`, `docs/API_CONTRACT.md` updates. No new feature; Gate 4A not approved.
+- **Deadline integration PR #26 + docs PRs #27-#28:** merged PRs #17-#25 + `agent/rust/gate3a-pr4-retry` in required order; conflict/status + CHANGELOG union; explicit Android `STREAM_BUSY`; invalid-cursor fix; contract corrections; `docs/PHASE-1-STATUS.md`, `docs/MULTI_AGENT.md`, `docs/RESUME.md`, `AGENTS.md`, `docs/API_CONTRACT.md` updates; current merge queue + verified sha/CI. No new feature; Gate 4A not approved.
 - Add Postgres coverage for `parent_message_id` on fresh sends, replay and regenerate. *(PR #20)*
 - Add Postgres coverage that non-final message rows expose `status` for refetch and are excluded from provider history. *(PR #21)*
 - Add an SSE status keep-alive proposal (15 s configurable default; 0 disables; `SSE_KEEPALIVE_INTERVAL_SECONDS`; proxy best-effort); no implementation until owner approves contract change. *(PR #23)*

@@ -1,6 +1,6 @@
 # Resume — Ruo AI Phase 1 (deadline mode)
 
-**Main:** `4d7fc9ad8cae0a3c49bcbeb74748589c5d84e9fb` (integration PR **#26**, merge commit; **main CI `47814997533`, 4/4 green**). Follow-up docs PR in flight. No listed PRs remain; no Gate 4A approval. **No secrets in this file.**
+**Main at last verification:** `aff7ee9d6d18b57b3c0ee993752ecb7462489aba` (integration PR **#26** + docs PR **#27**, merge commits; **main CI `47819031566`, 4/4 green**; integration CI `47813735144`, 4/4). No listed PRs remain; no Gate 4A approval. **No secrets in this file.**
 
 ## What is on `main`, and where verified
 - **Integration order:** PR **#17** UniFFI; **#24** Android `CoreException` + CI test; **#18** input-free validation; **#19** aware-UTC keyset cursors + production fix; **#20** `parent_message_id`; **#21** non-final status; **#22** OTP log guard; **#23** docs-only SSE proposal; **Rust `agent/rust/gate3a-pr4-retry` `STREAM_BUSY`**; **#25** docs. Earlier merged PRs remain. Conflicts: status + CHANGELOG union; Rust `STREAM_BUSY`/`STREAM_IN_PROGRESS`, `repository`, `error`, docs; no code dropped.
