@@ -3,7 +3,7 @@
 - **Purpose:** Let five AI agents work in parallel on Ruo AI without colliding. Canonical home for roles, ownership, handoffs and merge rules.
 - **Audience:** The owner and all AI agents.
 - **Status:** Draft
-- **Last updated:** 2026-12-03
+- **Last updated:** 2026-12-07
 - **Related docs:** [../AGENTS.md](../AGENTS.md), [../ROADMAP.md](../ROADMAP.md), [phases/PHASE-1-core-spine.md](phases/PHASE-1-core-spine.md), [PHASE-1-STATUS.md](PHASE-1-STATUS.md)
 
 This adds to [AGENTS.md](../AGENTS.md); it does not replace it. If they conflict, stop and ask the owner.
@@ -17,11 +17,13 @@ This adds to [AGENTS.md](../AGENTS.md); it does not replace it. If they conflict
 | **Rust** | `core-rust/`, the Interface section of `docs/RUST_CORE.md` (proposals only after freeze) | everything else |
 | **Android** | `android/` | everything else |
 
-Each agent also owns its own `docs/status/<role>.md`. Editing outside your paths is a **request**, not an edit (see handoffs).
+Each agent also owns its own `docs/status/<role>.md`. Editing outside your paths is a **request**, not an edit (see handoffs), **except** narrow test-only additions to existing CI jobs under the Round 6 CI test-step policy below; final review + merge still require Lead review + Reviewer verdict + Lead merge.
 
 ## Worktrees and branches
 - One git worktree per agent; never share a working directory.
 - Branch names: `agent/<role>/<topic>`. One open PR per agent at a time; small PRs.
+- **Round 6 accepted Backend batch (2026-12-07):** Backend opened six PRs at once (#18-#23), against the one-open-PR rule. This batch is accepted; **Backend may open no new PR until at least three have merged.** Return to one open PR per agent thereafter. **Rebase if conflicts appear.**
+- **CI test-step additions (Round 6 decision):** Non-Lead agents **may add test-only steps to existing CI jobs** in `.github/workflows`, but only in a PR **reviewed by Lead + Reviewer and merged only by Lead**; `.github/` remains Lead-owned. Scope is additive test coverage for the agent's own code. No weakening/removing checks; no new secrets, permissions, services, triggers, production steps, or unrelated CI changes. Android PR #24's added `:core:rustbridge:testDebugUnitTest` step qualifies only if its exact diff is approved; no Gate 4A approval is implied.
 - Worktrees: `C:\Github\ruo-ai-wt\lead` (agent/lead/...), `C:\Github\ruo-ai-wt\backend` (agent/backend/...), `C:\Github\ruo-ai-wt\rust` (agent/rust/...), `C:\Github\ruo-ai-wt\android` (agent/android/...), `C:\Github\ruo-ai-wt\review` (agent/review/...). The Reviewer may `git switch --detach origin/<branch>` inside its own review worktree to inspect PR branches; no other agent may switch branches.
 - **Session start check:** every agent must confirm `git rev-parse --show-toplevel` is its own worktree and `git branch --show-current` starts with `agent/<role>/`. The worktree path and branch must match the role. Never run `git stash`, `git reset --hard`, `git clean`, or `git switch`/`checkout` to a branch that is not yours in a shared folder. When free-tier allowances are limited, run agents in priority order (Lead first to unblock merges). Commit after every finished step.
 - Rebase on `main` before opening a PR. Never force-push `main`. Never rewrite another agent's branch.

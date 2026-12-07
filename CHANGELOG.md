@@ -3,7 +3,7 @@
 - **Purpose:** Record every notable change. Format: Keep a Changelog; versioning: Semantic Versioning.
 - **Audience:** Everyone.
 - **Status:** Draft
-- **Last updated:** 2026-11-26
+- **Last updated:** 2026-12-07
 - **Related docs:** [CONTRIBUTING.md](CONTRIBUTING.md), [AGENTS.md](AGENTS.md)
 
 Every merged change updates this file under `[Unreleased]`.
@@ -42,6 +42,8 @@ Every merged change updates this file under `[Unreleased]`.
 - Rust Core: new `StreamBusy` CoreError variant (stable code `STREAM_BUSY`), retryable, carrying `retry_after_sec`; returned when a conversation's original stream is still in progress and the retry budget is exhausted.
 
 ### Changed
+- Docs (Round 6): accepted Backend's six-PR batch (#18-#23; no new Backend PR until at least three merged); recorded merge order #18→#23, rebase guidance, #23 contract gate, Reviewer verdict reconciliation, invalid verdict sha findings, Android PR #24 CI test-step policy, PR #17 verdict status, and Gate 4A printed CI SHA-1 `ac504953ca79d0824cb816985514d090be25ec38` + matching keystore/OAuth checks; Gate 4A remains not approved.
+- Docs (Round 5): recorded Gate 3B physical-device evidence, process findings, merged-PR verdict audit and Gate 4A owner checklist; clarified `STREAM_IN_PROGRESS` -> `STREAM_BUSY`, not `CONFLICT`, in `docs/API_CONTRACT.md`.
 - Removed unverified default model name from `GEMINI_FALLBACK_MODEL` (remains unconfigured until verified).
 - Added backend container healthcheck, database connection parameters, and automatic Alembic migration execution to `infra/docker-compose.yml`.
 - Corrected the email sender description and tightened UniFFI, rusqlite, and Android toolchain verification notes.
