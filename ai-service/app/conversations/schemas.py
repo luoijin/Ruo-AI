@@ -3,6 +3,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.nlp.language import normalize_language_code
+
 
 class ConversationCreate(BaseModel):
     conversation_id: str = Field(..., min_length=36, max_length=36)
@@ -15,11 +17,21 @@ class ConversationCreate(BaseModel):
     def validate_conversation_id(cls, value: str) -> str:
         return str(UUID(value))
 
+    @field_validator("active_language")
+    @classmethod
+    def validate_active_language(cls, value: str) -> str:
+        return normalize_language_code(value)
+
 
 class ConversationUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=255)
     active_language: str | None = None
     study_mode_default: bool | None = None
+
+    @field_validator("active_language")
+    @classmethod
+    def validate_active_language(cls, value: str | None) -> str | None:
+        return normalize_language_code(value) if value is not None else None
 
 
 class ConversationResponse(BaseModel):

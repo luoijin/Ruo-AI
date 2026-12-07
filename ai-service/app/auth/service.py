@@ -9,11 +9,12 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.email_sender import get_email_sender
-from app.auth.schemas import AuthResponse, TokenResponse, UserResponse
+from app.auth.schemas import AuthResponse, MeUpdateRequest, TokenResponse, UserResponse
 from app.core.config import settings
 from app.core.errors import AppException
 from app.core.logging import logger
 from app.models.all_models import EmailOtp, Invite, RefreshToken, User
+from app.nlp.language import normalize_language_code
 
 
 def hash_token(token: str) -> str:
@@ -304,4 +305,34 @@ async def rotate_refresh_token(session: AsyncSession, raw_refresh_token: str) ->
         refresh_token=new_refresh_tok,
         token_type="bearer",
         expires_in=exp_sec,
+    )
+
+
+async def get_user_profile(session: AsyncSession, user_id: str) -> UserResponse:
+    user = await session.get(User, user_id)
+    if user is None:
+        raise AppException(404, "USER_NOT_FOUND", "Not Found", "User not found.")
+    return UserResponse(
+        id=user.id,
+        email=user.email,
+        ui_lang=user.ui_lang,
+        preferred_ai_lang=user.preferred_ai_lang,
+    )
+
+
+async def update_user_profile(session: AsyncSession, user_id: str, req: MeUpdateRequest) -> UserResponse:
+    user = await session.get(User, user_id)
+    if user is None:
+        raise AppException(404, "USER_NOT_FOUND", "Not Found", "User not found.")
+    if req.ui_lang is not None:
+        ui = req.ui_lang.strip().lower()
+        user.ui_lang = "fil" if ui in ("fil", "tl", "tl-ph") else "en"
+    if req.preferred_ai_lang is not None:
+        user.preferred_ai_lang = normalize_language_code(req.preferred_ai_lang)
+    await session.commit()
+    return UserResponse(
+        id=user.id,
+        email=user.email,
+        ui_lang=user.ui_lang,
+        preferred_ai_lang=user.preferred_ai_lang,
     )

@@ -1,21 +1,28 @@
 package io.luoijin.ruo.ui.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.luoijin.ruo.R
@@ -23,18 +30,24 @@ import io.luoijin.ruo.core.ui.components.RuoCheckRow
 import io.luoijin.ruo.core.ui.components.RuoConfirmDialog
 import io.luoijin.ruo.core.ui.components.RuoGroupedDivider
 import io.luoijin.ruo.core.ui.components.RuoGroupedList
+import io.luoijin.ruo.core.ui.components.RuoIcon
 import io.luoijin.ruo.core.ui.components.RuoIcons
 import io.luoijin.ruo.core.ui.components.RuoListRow
 import io.luoijin.ruo.core.ui.components.RuoRoundIconButton
 import io.luoijin.ruo.core.ui.components.RuoSectionHeader
+import io.luoijin.ruo.core.ui.components.RuoToggle
 import io.luoijin.ruo.core.ui.theme.RuoTheme
+import io.luoijin.ruo.data.AiLanguageOption
 import io.luoijin.ruo.data.ThemeMode
+import io.luoijin.ruo.data.UiLanguageOption
 
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
     onBack: () -> Unit,
     onOpenTheme: () -> Unit,
+    onOpenResponseLanguage: () -> Unit,
+    onOpenAppLanguage: () -> Unit,
     onSignedOut: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -95,6 +108,30 @@ fun SettingsScreen(
                 value = themeLabel,
                 leadingIcon = if (RuoTheme.colors.isDark) RuoIcons.Moon else RuoIcons.Sun,
                 onClick = onOpenTheme,
+            )
+        }
+
+        Spacer(modifier = Modifier.height(RuoTheme.spacing.sectionGap))
+        RuoSectionHeader(title = stringResource(R.string.settings_section_study_language))
+        Spacer(modifier = Modifier.height(6.dp))
+        RuoGroupedList {
+            RuoListRow(
+                title = stringResource(R.string.settings_response_language),
+                value = stringResource(state.preferredAiLang.labelRes),
+                leadingIcon = RuoIcons.Language,
+                onClick = onOpenResponseLanguage,
+            )
+            RuoGroupedDivider()
+            StudyModeDefaultRow(
+                checked = state.studyModeDefault,
+                onCheckedChange = viewModel::setStudyModeDefault,
+            )
+            RuoGroupedDivider()
+            RuoListRow(
+                title = stringResource(R.string.settings_app_language),
+                value = stringResource(state.uiLang.labelRes),
+                leadingIcon = RuoIcons.Language,
+                onClick = onOpenAppLanguage,
             )
         }
 
@@ -164,6 +201,141 @@ fun ThemeSettingsScreen(
                 leadingIcon = RuoIcons.Moon,
                 onClick = { viewModel.selectTheme(ThemeMode.DARK) },
             )
+        }
+    }
+}
+
+@Composable
+private fun StudyModeDefaultRow(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val colors = RuoTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 56.dp)
+            .clickable(role = Role.Switch) { onCheckedChange(!checked) }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RuoIcon(
+            resId = RuoIcons.Study,
+            contentDescription = null,
+            size = 20.dp,
+            tint = colors.ink,
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.settings_study_mode_default),
+                style = RuoTheme.typography.rowTitle,
+                color = colors.ink,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = stringResource(R.string.settings_study_mode_subtitle),
+                style = RuoTheme.typography.body,
+                color = colors.inkSoft,
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        RuoToggle(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            contentDescription = stringResource(R.string.settings_study_mode_default),
+        )
+    }
+}
+
+@Composable
+fun ResponseLanguageSettingsScreen(
+    viewModel: SettingsViewModel,
+    onBack: () -> Unit,
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val options = AiLanguageOption.entries
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(RuoTheme.colors.canvas)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = RuoTheme.spacing.screenPadding),
+    ) {
+        Spacer(modifier = Modifier.height(10.dp))
+        RuoRoundIconButton(
+            iconRes = RuoIcons.Back,
+            contentDescription = stringResource(R.string.cd_back),
+            onClick = onBack,
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+        Text(
+            text = stringResource(R.string.response_language_title),
+            style = RuoTheme.typography.screenTitle,
+            color = RuoTheme.colors.ink,
+        )
+        Spacer(modifier = Modifier.height(RuoTheme.spacing.sectionGap))
+
+        RuoGroupedList {
+            options.forEachIndexed { index, option ->
+                if (index > 0) {
+                    RuoGroupedDivider()
+                }
+                RuoCheckRow(
+                    title = stringResource(option.labelRes),
+                    selected = state.preferredAiLang == option,
+                    onClick = { viewModel.selectPreferredAiLang(option) },
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(24.dp))
+    }
+}
+
+@Composable
+fun UiLanguageSettingsScreen(
+    viewModel: SettingsViewModel,
+    onBack: () -> Unit,
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val options = UiLanguageOption.entries
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(RuoTheme.colors.canvas)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = RuoTheme.spacing.screenPadding),
+    ) {
+        Spacer(modifier = Modifier.height(10.dp))
+        RuoRoundIconButton(
+            iconRes = RuoIcons.Back,
+            contentDescription = stringResource(R.string.cd_back),
+            onClick = onBack,
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+        Text(
+            text = stringResource(R.string.app_language_title),
+            style = RuoTheme.typography.screenTitle,
+            color = RuoTheme.colors.ink,
+        )
+        Spacer(modifier = Modifier.height(RuoTheme.spacing.sectionGap))
+
+        RuoGroupedList {
+            options.forEachIndexed { index, option ->
+                if (index > 0) {
+                    RuoGroupedDivider()
+                }
+                RuoCheckRow(
+                    title = stringResource(option.labelRes),
+                    selected = state.uiLang == option,
+                    onClick = { viewModel.selectUiLang(option) },
+                )
+            }
         }
     }
 }

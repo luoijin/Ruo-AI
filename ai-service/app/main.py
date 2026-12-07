@@ -5,6 +5,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.auth.router import me_router
 from app.auth.router import router as auth_router
 from app.conversations.router import router as conversations_router
 from app.core.config import settings
@@ -64,4 +65,5 @@ async def health_check():
 
 # Mount V1 Routers
 app.include_router(auth_router, prefix="/v1")
+app.include_router(me_router, prefix="/v1")
 app.include_router(conversations_router, prefix="/v1")

@@ -18,7 +18,12 @@ from app.conversations.schemas import (
 )
 from app.core.config import settings
 from app.core.errors import AppException
-from app.models.all_models import Conversation, Message
+from app.models.all_models import Conversation, Message, User
+from app.nlp import (
+    build_system_instruction,
+    determine_study_step,
+    resolve_turn_language,
+)
 from app.providers.base import ChatRequest
 from app.providers.registry import get_model_provider
 from app.safety.quotas import check_and_increment_quota
@@ -91,11 +96,13 @@ def _conversation_response(conv: Conversation) -> ConversationResponse:
 
 
 async def create_conversation(session: AsyncSession, user_id: str, data: ConversationCreate) -> ConversationResponse:
+    explicit_lock = "active_language" in data.model_fields_set and data.active_language != "auto"
     conv = Conversation(
         id=data.conversation_id,
         user_id=user_id,
         title=data.title,
         active_language=data.active_language,
+        language_locked=explicit_lock,
         study_mode_default=data.study_mode_default,
     )
     session.add(conv)
@@ -193,6 +200,7 @@ async def update_conversation(
         conv.title = data.title
     if data.active_language is not None:
         conv.active_language = data.active_language
+        conv.language_locked = data.active_language != "auto"
     if data.study_mode_default is not None:
         conv.study_mode_default = data.study_mode_default
 
@@ -381,12 +389,39 @@ async def stream_chat_messages(
             )
             return
 
+        user = await session.get(User, user_id)
+        user_pref_lang = user.preferred_ai_lang if user is not None else "auto"
+        lang_res = resolve_turn_language(
+            content=req.content,
+            conversation_active_language=conv.active_language,
+            conversation_language_locked=conv.language_locked,
+            user_preferred_ai_lang=user_pref_lang,
+        )
+        prior_steps_res = await session.execute(
+            select(Message.study_step)
+            .where(
+                Message.conversation_id == conversation_id,
+                Message.role == "assistant",
+                Message.status == "complete",
+            )
+            .order_by(Message.created_at.asc(), Message.id.asc())
+        )
+        effective_study_mode = req.study_mode or conv.study_mode_default
+        computed_study_step = determine_study_step(
+            study_mode=effective_study_mode,
+            content=req.content,
+            intent=req.intent,
+            previous_study_steps=list(prior_steps_res.scalars().all()),
+        )
+
+        conv.active_language = lang_res.conversation_active_language
         user_msg = Message(
             conversation_id=conversation_id,
             client_msg_id=req.client_msg_id,
             parent_message_id=req.parent_message_id,
             role="user",
             content_md=req.content,
+            language=lang_res.detected_user_language,
             status="complete",
         )
         assistant_msg = Message(
@@ -395,7 +430,8 @@ async def stream_chat_messages(
             parent_message_id=None,
             role="assistant",
             content_md="",
-            language=conv.active_language,
+            study_step=computed_study_step,
+            language=lang_res.reply_language,
             model_used=settings.GEMINI_CHAT_MODEL,
             status="streaming",
         )
@@ -457,7 +493,16 @@ async def stream_chat_messages(
         .order_by(Message.created_at.asc(), Message.id.asc())
     )
     history_res = await session.execute(history_stmt)
-    chat_messages = [{"role": message.role, "content": message.content_md} for message in history_res.scalars().all()]
+    history_rows = history_res.scalars().all()
+    chat_messages = [{"role": message.role, "content": message.content_md} for message in history_rows]
+
+    reply_language = assistant_msg.language or conv.active_language or "en"
+    study_step = assistant_msg.study_step
+    system_instruction = build_system_instruction(
+        reply_language=reply_language,
+        study_step=study_step,
+        intent=req.intent,
+    )
 
     collected_content: list[str] = []
     usage = {"input_tokens": 0, "output_tokens": 0}
@@ -466,7 +511,11 @@ async def stream_chat_messages(
     keepalive_sec = float(settings.SSE_KEEPALIVE_INTERVAL_SECONDS)
     stream_start = asyncio.get_running_loop().time()
     provider_iter = provider.stream_chat(
-        ChatRequest(messages=chat_messages, model=settings.GEMINI_CHAT_MODEL)
+        ChatRequest(
+            messages=chat_messages,
+            model=settings.GEMINI_CHAT_MODEL,
+            system_instruction=system_instruction,
+        )
     ).__aiter__()
     next_task: asyncio.Task | None = None
 
@@ -475,8 +524,10 @@ async def stream_chat_messages(
             "client_msg_id": req.client_msg_id,
             "user_message_id": user_msg.id,
             "assistant_message_id": assistant_msg.id,
-            "detected_language": conv.active_language,
-            "study_step": 1 if req.study_mode else None,
+            "detected_language": reply_language,
+            "user_language": user_msg.language or reply_language,
+            "active_language": conv.active_language,
+            "study_step": study_step,
             "model": model_name,
             "fallback": fallback,
             "replayed": False,

@@ -67,7 +67,12 @@ import io.luoijin.ruo.R
 import io.luoijin.ruo.core.rustbridge.ConversationSummary
 import io.luoijin.ruo.core.rustbridge.LocalMessageStatus
 import io.luoijin.ruo.core.rustbridge.MessageRole
+import io.luoijin.ruo.core.ui.components.RuoBottomSheet
+import io.luoijin.ruo.core.ui.components.RuoCheckRow
+import io.luoijin.ruo.core.ui.components.RuoChip
 import io.luoijin.ruo.core.ui.components.RuoEmptyState
+import io.luoijin.ruo.core.ui.components.RuoGroupedDivider
+import io.luoijin.ruo.core.ui.components.RuoGroupedList
 import io.luoijin.ruo.core.ui.components.RuoIcon
 import io.luoijin.ruo.core.ui.components.RuoIcons
 import io.luoijin.ruo.core.ui.components.RuoMarkdownText
@@ -80,6 +85,7 @@ import io.luoijin.ruo.core.ui.components.RuoSnackbar
 import io.luoijin.ruo.core.ui.components.RuoTypingDots
 import io.luoijin.ruo.core.ui.theme.RuoTheme
 import io.luoijin.ruo.core.ui.theme.ruoElevatedSurface
+import io.luoijin.ruo.data.AiLanguageOption
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -99,6 +105,8 @@ fun ChatScreen(
     val clipboard = remember(context) { context.getSystemService(ClipboardManager::class.java) }
     var snackbarRes by remember { mutableStateOf<Int?>(null) }
     var showDrawerSearch by remember { mutableStateOf(false) }
+    var showLanguageSheet by remember { mutableStateOf(false) }
+    val solvePromptText = stringResource(R.string.show_full_solution_prompt)
 
     LaunchedEffect(initialConversationId) {
         if (initialConversationId != null) {
@@ -176,9 +184,35 @@ fun ChatScreen(
             Column(modifier = Modifier.fillMaxSize()) {
                 ChatTopBar(
                     title = state.conversationTitle,
+                    studyModeEnabled = state.studyModeEnabled,
                     onOpenDrawer = { scope.launch { drawerState.open() } },
+                    onToggleStudyMode = { viewModel.onIntent(ChatIntent.ToggleStudyMode) },
                     onNewChat = { viewModel.onIntent(ChatIntent.NewChat) },
                 )
+
+                val displayLangOption = remember(state.activeLanguageCode, state.detectedLanguageCode) {
+                    val effectiveCode = if (state.activeLanguageCode == AiLanguageOption.AUTO.code &&
+                        state.detectedLanguageCode != null
+                    ) {
+                        state.detectedLanguageCode
+                    } else {
+                        state.activeLanguageCode
+                    }
+                    AiLanguageOption.fromCode(effectiveCode)
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    RuoChip(
+                        label = stringResource(displayLangOption.labelRes),
+                        selected = false,
+                        leadingIcon = RuoIcons.Language,
+                        onClick = { showLanguageSheet = true },
+                    )
+                }
 
                 Box(
                     modifier = Modifier
@@ -208,11 +242,15 @@ fun ChatScreen(
                             ) { msg ->
                                 ChatMessageRow(
                                     message = msg,
+                                    canRequestFullSolution = !state.isStreaming,
                                     onCopyText = { text ->
                                         clipboard?.setPrimaryClip(ClipData.newPlainText("ruo", text))
                                         snackbarRes = R.string.copied_to_clipboard
                                     },
                                     onRetry = { viewModel.onIntent(ChatIntent.RetryMessage(msg.clientMsgId)) },
+                                    onRequestFullSolution = {
+                                        viewModel.onIntent(ChatIntent.RequestFullSolution(solvePromptText))
+                                    },
                                 )
                             }
                         }
@@ -284,6 +322,40 @@ fun ChatScreen(
                     }
                 }
             }
+            if (showLanguageSheet) {
+                val selectedOption = AiLanguageOption.fromCode(state.activeLanguageCode)
+                RuoBottomSheet(onDismissRequest = { showLanguageSheet = false }) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = RuoTheme.spacing.screenPadding)
+                            .padding(bottom = 24.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.language_sheet_title),
+                            style = RuoTheme.typography.sectionTitle,
+                            color = RuoTheme.colors.ink,
+                            modifier = Modifier.padding(bottom = 12.dp),
+                        )
+                        RuoGroupedList {
+                            AiLanguageOption.entries.forEachIndexed { index, option ->
+                                if (index > 0) {
+                                    RuoGroupedDivider()
+                                }
+                                RuoCheckRow(
+                                    title = stringResource(option.labelRes),
+                                    selected = selectedOption == option,
+                                    onClick = {
+                                        viewModel.onIntent(ChatIntent.SelectConversationLanguage(option.code))
+                                        showLanguageSheet = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -291,7 +363,9 @@ fun ChatScreen(
 @Composable
 private fun ChatTopBar(
     title: String?,
+    studyModeEnabled: Boolean,
     onOpenDrawer: () -> Unit,
+    onToggleStudyMode: () -> Unit,
     onNewChat: () -> Unit,
 ) {
     Row(
@@ -310,8 +384,8 @@ private fun ChatTopBar(
         Box(
             modifier = Modifier
                 .weight(1f)
-                .padding(horizontal = 12.dp),
-            contentAlignment = Alignment.Center,
+                .padding(horizontal = 10.dp),
+            contentAlignment = Alignment.CenterStart,
         ) {
             if (!title.isNullOrBlank()) {
                 Text(
@@ -323,6 +397,13 @@ private fun ChatTopBar(
                 )
             }
         }
+        RuoChip(
+            label = stringResource(R.string.study_pill_label),
+            selected = studyModeEnabled,
+            leadingIcon = RuoIcons.Study,
+            onClick = onToggleStudyMode,
+        )
+        Spacer(modifier = Modifier.width(8.dp))
         RuoRoundIconButton(
             iconRes = RuoIcons.NewChat,
             contentDescription = stringResource(R.string.cd_new_chat),
@@ -334,8 +415,10 @@ private fun ChatTopBar(
 @Composable
 private fun ChatMessageRow(
     message: ChatMessageUi,
+    canRequestFullSolution: Boolean,
     onCopyText: (String) -> Unit,
     onRetry: () -> Unit,
+    onRequestFullSolution: () -> Unit,
 ) {
     val colors = RuoTheme.colors
     if (message.role == MessageRole.USER) {
@@ -366,6 +449,10 @@ private fun ChatMessageRow(
                     }
                 },
         ) {
+            if (message.studyStep != null) {
+                StudyStepBadge(step = message.studyStep)
+                Spacer(modifier = Modifier.height(8.dp))
+            }
             if (message.isWaiting && message.contentMd.isEmpty()) {
                 RuoTypingDots(label = stringResource(R.string.waiting_for_model))
             } else if (message.contentMd.isNotEmpty()) {
@@ -421,7 +508,10 @@ private fun ChatMessageRow(
 
             if (!message.isStreaming && message.contentMd.isNotBlank()) {
                 Spacer(modifier = Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     RuoRoundIconButton(
                         iconRes = RuoIcons.Copy,
                         contentDescription = stringResource(R.string.cd_copy_message),
@@ -432,9 +522,50 @@ private fun ChatMessageRow(
                         containerColor = Color.Transparent,
                         contentColor = colors.inkSoft,
                     )
+                    if (canRequestFullSolution && message.studyStep in 1..2) {
+                        RuoSecondaryButton(
+                            text = stringResource(R.string.show_full_solution),
+                            onClick = onRequestFullSolution,
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun StudyStepBadge(step: Int) {
+    val colors = RuoTheme.colors
+    val clamped = step.coerceIn(1, 3)
+    val label = if (clamped >= 3) {
+        stringResource(R.string.study_step_full_label)
+    } else {
+        stringResource(R.string.study_step_label, clamped)
+    }
+    Row(
+        modifier = Modifier
+            .background(colors.surfaceMuted, RuoTheme.shapes.pill)
+            .border(1.dp, colors.hairline, RuoTheme.shapes.pill)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (index in 1..3) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(if (index <= clamped) colors.ink else colors.hairline),
+                )
+            }
+        }
+        Text(
+            text = label,
+            style = RuoTheme.typography.chip,
+            color = colors.ink,
+        )
     }
 }
 

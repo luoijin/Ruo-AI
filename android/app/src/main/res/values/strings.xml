@@ -53,6 +53,24 @@
     <string name="waiting_for_model">waiting for the model</string>
     <string name="retry">Retry</string>
     <string name="stopped_label">Stopped</string>
+    <string name="study_pill_label">Study</string>
+    <string name="cd_study_mode_toggle">Toggle study mode</string>
+    <string name="cd_language_picker">Choose response language</string>
+    <string name="language_sheet_title">response language.</string>
+    <string name="study_step_label">Hint %1$d of 3</string>
+    <string name="study_step_full_label">Full walkthrough</string>
+    <string name="show_full_solution">Show full solution</string>
+    <string name="show_full_solution_prompt">Show me the full solution.</string>
+
+    <!-- Languages -->
+    <string name="lang_auto">Auto-detect</string>
+    <string name="lang_english">English</string>
+    <string name="lang_filipino">Filipino</string>
+    <string name="lang_taglish">Taglish</string>
+    <string name="lang_cebuano">Cebuano</string>
+    <string name="lang_bisaya_english">Bisaya-English</string>
+    <string name="ui_lang_english">English</string>
+    <string name="ui_lang_filipino">Filipino</string>
 
     <!-- Core errors -->
     <string name="err_network">Connection lost. Check your network and try again.</string>
@@ -72,8 +90,15 @@
     <!-- Settings -->
     <string name="settings_title">settings.</string>
     <string name="settings_section_appearance">APPEARANCE</string>
+    <string name="settings_section_study_language">STUDY &amp; LANGUAGE</string>
     <string name="settings_section_account">ACCOUNT</string>
     <string name="settings_theme">Theme</string>
+    <string name="settings_response_language">Response language</string>
+    <string name="settings_study_mode_default">Study mode default</string>
+    <string name="settings_study_mode_subtitle">Start new chats with step-by-step hints</string>
+    <string name="settings_app_language">App language</string>
+    <string name="response_language_title">response language.</string>
+    <string name="app_language_title">app language.</string>
     <string name="settings_sign_out">Sign out</string>
     <string name="theme_title">theme.</string>
     <string name="theme_automatic">Automatic</string>

@@ -18,6 +18,8 @@ Every merged change updates this file under `[Unreleased]`.
 
 ## [Unreleased]
 ### Added
+- Day 2 multilingual NLP, language policy, and 3-step Study Mode backend + evals (`ai-service/app/nlp/`, Alembic `0003_lang_locked`, `GET`/`PATCH /v1/me`, `evals/` 24 multilingual + study non-leakage fixtures, `tests/test_nlp_and_study.py`).
+- Day 2 Android Study Mode and language controls: top-bar Study pill, 3-step `Hint X of 3` badge and `Show full solution` action, conversation language chip and override bottom sheet, and Settings rows for Response language, Study mode default, and App language (English/Filipino) synced with `/v1/me`.
 - Monochrome `:core:ui` `RuoTheme` tokens, explicit Plus Jakarta Sans `FontFamily`, §10 shared Compose components, pure-Compose `RuoMarkdownText` renderer, 20 additional Solar outline drawables, and Ruo AI `r.` brand mark (`ic_ruo_mark.xml`) and adaptive launcher icon.
 - Day 1 Android app screens and bridge integration: Keystore-encrypted `SessionPreferences`, `AuthApiClient` (with release HTTPS enforcement), `RuoSessionCoordinator` (lazy `RuoClient` + 401 refresh retry + wipe on sign-out), email-code `SignInScreen`/`VerifyCodeScreen`, `ModalNavigationDrawer` chat shell, `ChatScreen` (40ms batched streaming, waiting dots, Stop, copy, scroll-to-bottom), `HistoryScreen`, `SettingsScreen`/`ThemeSettingsScreen`, and English/Filipino `strings.xml`.
 - Backend SSE `status` keep-alive event and `: keep-alive` comment (`SSE_KEEPALIVE_INTERVAL_SECONDS`, default `15`, `0` disables) documented in `docs/API_CONTRACT.md` and `infra/.env.example`.

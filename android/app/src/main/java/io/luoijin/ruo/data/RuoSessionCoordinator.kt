@@ -89,6 +89,7 @@ class RuoSessionCoordinator @Inject constructor(
             email = authSuccess.user.email,
             tokens = authSuccess.tokens,
         )
+        applyProfilePreferences(authSuccess.user)
         clientMutex.withLock {
             val active = client ?: withContext(Dispatchers.IO) {
                 RuoClient.open(context, Dispatchers.Main.immediate)
@@ -99,6 +100,47 @@ class RuoSessionCoordinator @Inject constructor(
                 allowCleartextDebug = BuildConfig.DEBUG,
             )
         }
+    }
+
+    suspend fun syncProfile(): AuthResult<AuthUser>? = runAuthRequest { accessToken ->
+        authApiClient.getMe(sessionPreferences.baseUrl, accessToken)
+    }
+
+    suspend fun updateProfilePreferences(
+        uiLang: String? = null,
+        preferredAiLang: String? = null,
+    ): AuthResult<AuthUser>? = runAuthRequest { accessToken ->
+        authApiClient.updateMe(
+            baseUrl = sessionPreferences.baseUrl,
+            accessToken = accessToken,
+            uiLang = uiLang,
+            preferredAiLang = preferredAiLang,
+        )
+    }
+
+    private suspend fun runAuthRequest(
+        call: suspend (accessToken: String) -> AuthResult<AuthUser>,
+    ): AuthResult<AuthUser>? {
+        val tokens = sessionPreferences.readTokens() ?: return null
+        val first = call(tokens.accessToken)
+        val result = if (first is AuthResult.Error && first.failure.code == AuthFailureCode.UNAUTHENTICATED) {
+            if (!refreshSession()) {
+                return first
+            }
+            val refreshed = sessionPreferences.readTokens() ?: return first
+            call(refreshed.accessToken)
+        } else {
+            first
+        }
+        if (result is AuthResult.Success) {
+            applyProfilePreferences(result.value)
+        }
+        return result
+    }
+
+    private fun applyProfilePreferences(user: AuthUser) {
+        sessionPreferences.setUiLang(UiLanguageOption.fromCode(user.uiLang))
+        sessionPreferences.setPreferredAiLang(AiLanguageOption.fromCode(user.preferredAiLang))
     }
 
     suspend fun signOut() {

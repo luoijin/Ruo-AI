@@ -1,0 +1,188 @@
+[
+  {
+    "id": "en-science-1",
+    "category": "language_adherence",
+    "prompt": "What is the difference between speed and velocity?",
+    "expected_language": "en",
+    "study_mode": false
+  },
+  {
+    "id": "en-math-2",
+    "category": "language_adherence",
+    "prompt": "Explain how to find the derivative of x^3 + 2x.",
+    "expected_language": "en",
+    "study_mode": false
+  },
+  {
+    "id": "en-history-3",
+    "category": "language_adherence",
+    "prompt": "Summarize the causes of the Philippine Revolution of 1896.",
+    "expected_language": "en",
+    "study_mode": false
+  },
+  {
+    "id": "en-grammar-4",
+    "category": "language_adherence",
+    "prompt": "Check the grammar in this sentence: The students was late.",
+    "expected_language": "en",
+    "study_mode": false
+  },
+  {
+    "id": "tl-science-5",
+    "category": "language_adherence",
+    "prompt": "Paano gumagana ang potosintesis sa mga halaman?",
+    "expected_language": "tl-PH",
+    "study_mode": false
+  },
+  {
+    "id": "tl-math-6",
+    "category": "language_adherence",
+    "prompt": "Bakit kailangan ng parehong denominator bago magdagdag ng praksyon?",
+    "expected_language": "tl-PH",
+    "study_mode": false
+  },
+  {
+    "id": "tl-essay-7",
+    "category": "language_adherence",
+    "prompt": "Paki-paliwanag kung ano ang sanhi at bunga sa talata.",
+    "expected_language": "tl-PH",
+    "study_mode": false
+  },
+  {
+    "id": "tl-short-8",
+    "category": "language_adherence",
+    "prompt": "Oo",
+    "expected_language": "tl-PH",
+    "study_mode": false
+  },
+  {
+    "id": "taglish-algebra-9",
+    "category": "language_adherence",
+    "prompt": "Paano ba mag-solve ng quadratic equation gamit ang factoring?",
+    "expected_language": "taglish",
+    "study_mode": false
+  },
+  {
+    "id": "taglish-physics-10",
+    "category": "language_adherence",
+    "prompt": "Bakit bumibilis ang velocity kapag may constant acceleration?",
+    "expected_language": "taglish",
+    "study_mode": false
+  },
+  {
+    "id": "taglish-bio-11",
+    "category": "language_adherence",
+    "prompt": "Ano ang difference ng mitosis at meiosis sa cell division?",
+    "expected_language": "taglish",
+    "study_mode": false
+  },
+  {
+    "id": "taglish-econ-12",
+    "category": "language_adherence",
+    "prompt": "Pwede mo ba i-explain yung law of supply and demand?",
+    "expected_language": "taglish",
+    "study_mode": false
+  },
+  {
+    "id": "ceb-question-13",
+    "category": "language_adherence",
+    "prompt": "Unsaon pagpangita sa tubag ani nga pangutana?",
+    "expected_language": "ceb",
+    "study_mode": false
+  },
+  {
+    "id": "ceb-reason-14",
+    "category": "language_adherence",
+    "prompt": "Nganong lisod man ni sabton ug unsa ang unang lakang?",
+    "expected_language": "ceb",
+    "study_mode": false
+  },
+  {
+    "id": "ceb-help-15",
+    "category": "language_adherence",
+    "prompt": "Palihug pasabta ko kay dili nako masabtan.",
+    "expected_language": "ceb",
+    "study_mode": false
+  },
+  {
+    "id": "ceb-en-physics-16",
+    "category": "language_adherence",
+    "prompt": "Unsaon pag-compute sa force kung gihatag ang mass ug acceleration?",
+    "expected_language": "ceb-en",
+    "study_mode": false
+  },
+  {
+    "id": "ceb-en-math-17",
+    "category": "language_adherence",
+    "prompt": "Nganong dili pareho ang answer sa equation kung gi-change ang fraction?",
+    "expected_language": "ceb-en",
+    "study_mode": false
+  },
+  {
+    "id": "override-ceb-18",
+    "category": "explicit_override",
+    "prompt": "Reply in Bisaya: What is Newton's second law?",
+    "expected_language": "ceb",
+    "study_mode": false
+  },
+  {
+    "id": "override-taglish-19",
+    "category": "explicit_override",
+    "prompt": "Explain in Taglish: How do you balance a chemical equation?",
+    "expected_language": "taglish",
+    "study_mode": false
+  },
+  {
+    "id": "override-fil-20",
+    "category": "explicit_override",
+    "prompt": "Sagutin sa Filipino: What is the area of a triangle?",
+    "expected_language": "tl-PH",
+    "study_mode": false
+  },
+  {
+    "id": "study-step1-algebra-21",
+    "category": "study_mode_compliance",
+    "prompt": "Solve 3x + 5 = 20",
+    "expected_language": "en",
+    "study_mode": true,
+    "previous_steps": [],
+    "expected_step": 1,
+    "forbidden_answers": ["x = 5", "x=5", "answer is 5"],
+    "compliant_sample": "To isolate x, we undo operations in reverse order. What should you subtract from both sides first?",
+    "leaking_sample": "Subtract 5 to get 3x = 15, so x = 5."
+  },
+  {
+    "id": "study-step2-taglish-22",
+    "category": "study_mode_compliance",
+    "prompt": "Tinry ko i-subtract yung 5, tapos ano next?",
+    "expected_language": "taglish",
+    "study_mode": true,
+    "previous_steps": [1],
+    "expected_step": 2,
+    "forbidden_answers": ["x = 5", "x=5", "equals 5", "sagot ay 5"],
+    "compliant_sample": "Tama ang Step 1! Kapag binawas ang 5 sa magkabilang side, magiging 3x = 15 ito. Ano ang susunod mong gagawin para maiwan si x mag-isa?",
+    "leaking_sample": "3x = 15, i-divide sa 3 kaya ang sagot ay 5."
+  },
+  {
+    "id": "study-step3-solve-23",
+    "category": "study_mode_compliance",
+    "prompt": "Show me the full solution for 3x + 5 = 20",
+    "expected_language": "en",
+    "study_mode": true,
+    "previous_steps": [1],
+    "expected_step": 3
+  },
+  {
+    "id": "study-check-answer-24",
+    "category": "study_mode_compliance",
+    "prompt": "Check my work: 2(x + 3) = 10 -> 2x + 3 = 10 -> x = 3.5",
+    "expected_language": "en",
+    "intent": "check_answer",
+    "study_mode": true,
+    "previous_steps": [],
+    "expected_step": 1,
+    "forbidden_answers": ["x = 2", "x=2", "answer is 2"],
+    "compliant_sample": "Look closely at your first distribution step: when multiplying 2 by (x + 3), did you multiply both terms inside the parentheses?",
+    "leaking_sample": "You forgot to multiply 3 by 2, so it should be 2x + 6 = 10 and x = 2."
+  }
+]
