@@ -117,7 +117,7 @@ jobs:
             echo "stable_signing=true" >> "$GITHUB_OUTPUT"
           fi
 
-          gradle -p android --no-daemon :app:lintDebug :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+          gradle -p android --no-daemon :core:rustbridge:testDebugUnitTest :app:lintDebug :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
 
           if [[ "$stable_signing" == "true" ]]; then
             apk_path="android/app/build/outputs/apk/debug/app-debug.apk"
