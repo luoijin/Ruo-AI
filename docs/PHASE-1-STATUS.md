@@ -1,7 +1,12 @@
 # Phase 1 Status
 
-- **Purpose:** Single source of truth for Phase 1 gate state; Lead-only. Refreshed 2026-12-07 (Round 7 deadline integration).
-- **Current Gate:** **Gate 4A** (app-shell signing + device validation in progress). Gate 1, Gate 2, Gate 3A, Gate 3B complete.
+- **Purpose:** Single source of truth for Phase 1 gate state; Lead-only (updated by sole engineer in 4-day deadline mode). Refreshed 2026-12-07 (Day 0).
+- **Current Gate:** **Gate 4 (Compose screens + M1–M4 deadline build)** — owner-approved for 4-day deadline sprint (email-code sign-in first; Google sign-in deferred unless OAuth clients finished; UI spec `docs/UI_STYLE.md` + font/icon assets approved). Gate 1, Gate 2, Gate 3A, Gate 3B complete.
+
+## Day 0 snapshot (2026-12-07)
+- **Baseline on `origin/main` (`904a60c`):** Backend `ruff` clean, `pytest -q` **30 passed** (`ruo_test`); Android `:app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest :core:rustbridge:testDebugUnitTest` passed. HTTPS enforcement in non-debug verified in `core-rust/ruo_core/src/lib.rs` + CI + release `AndroidManifest.xml`.
+- **Latency investigation:** `gemini-4-hydrogen` / `3.8-flash` / `3.7-flash` returned `503 UNAVAILABLE`; `gemini-2.5-flash`/`lite` returned `404`. **`gemini-3.5-flash-lite`** achieved **0.87–1.20 s** TTFT; **`gemini-3.5-flash`** with `thinkingLevel=MINIMAL` achieved **1.65 s** TTFT.
+- **Day 0 PR (`feat/day0-ui-style-and-assets`):** adds `docs/UI_STYLE.md`, `:core:ui` fonts + initial 10 Solar vector drawables, `docs/third-party/` notices, `docs/ANDROID_CLIENT.md` link update, and `.gitignore` for `design-assets/`. Remaining ~15 Solar linear icons not in `design-assets/solar-icons/` flagged in Day 0 questions.
 
 ## Merge queue (Lead merges only; owner does not merge PRs)
 Rule: order = foundation/security first, then PRs with complete verdicts oldest first; a stacked PR waits for its parent. A PR is merged only when it is ready (checks green on the current head sha AND a `REVIEW VERDICT: APPROVE` naming that exact sha; verdict void after new commits) **or** when the dated owner waiver below applies. Lead asks the owner only for gate-level approvals.

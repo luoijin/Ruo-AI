@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "RuoAI"
-include(":app", ":core:rustbridge")
+include(":app", ":core:rustbridge", ":core:ui")
