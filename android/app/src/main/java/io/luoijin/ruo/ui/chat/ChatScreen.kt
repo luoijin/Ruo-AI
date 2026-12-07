@@ -6,9 +6,11 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,7 +35,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
@@ -67,7 +72,9 @@ import io.luoijin.ruo.R
 import io.luoijin.ruo.core.rustbridge.ConversationSummary
 import io.luoijin.ruo.core.rustbridge.LocalMessageStatus
 import io.luoijin.ruo.core.rustbridge.MessageRole
+import io.luoijin.ruo.core.ui.components.RuoBottomSheet
 import io.luoijin.ruo.core.ui.components.RuoChip
+import io.luoijin.ruo.core.ui.components.RuoConfirmDialog
 import io.luoijin.ruo.core.ui.components.RuoEmptyState
 import io.luoijin.ruo.core.ui.components.RuoIcon
 import io.luoijin.ruo.core.ui.components.RuoIcons
@@ -78,6 +85,7 @@ import io.luoijin.ruo.core.ui.components.RuoSearchField
 import io.luoijin.ruo.core.ui.components.RuoSecondaryButton
 import io.luoijin.ruo.core.ui.components.RuoSectionHeader
 import io.luoijin.ruo.core.ui.components.RuoSnackbar
+import io.luoijin.ruo.core.ui.components.RuoTextField
 import io.luoijin.ruo.core.ui.components.RuoTypingDots
 import io.luoijin.ruo.core.ui.theme.RuoTheme
 import io.luoijin.ruo.core.ui.theme.ruoElevatedSurface
@@ -100,6 +108,9 @@ fun ChatScreen(
     val clipboard = remember(context) { context.getSystemService(ClipboardManager::class.java) }
     var snackbarRes by remember { mutableStateOf<Int?>(null) }
     var showDrawerSearch by remember { mutableStateOf(false) }
+    var renameTarget by remember { mutableStateOf<ConversationSummary?>(null) }
+    var renameDraft by remember { mutableStateOf("") }
+    var deleteTarget by remember { mutableStateOf<ConversationSummary?>(null) }
     val solvePromptText = stringResource(R.string.show_full_solution_prompt)
 
     LaunchedEffect(initialConversationId) {
@@ -139,6 +150,61 @@ fun ChatScreen(
         }
     }
 
+    if (renameTarget != null) {
+        val target = requireNotNull(renameTarget)
+        AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            shape = RuoTheme.shapes.dialog,
+            containerColor = RuoTheme.colors.surface,
+            title = {
+                Text(
+                    text = stringResource(R.string.rename_dialog_title),
+                    style = RuoTheme.typography.sectionTitle,
+                    color = RuoTheme.colors.ink,
+                )
+            },
+            text = {
+                RuoTextField(
+                    value = renameDraft,
+                    onValueChange = { renameDraft = it },
+                    placeholder = stringResource(R.string.rename_placeholder),
+                )
+            },
+            confirmButton = {
+                RuoPrimaryButton(
+                    text = stringResource(R.string.save),
+                    enabled = renameDraft.isNotBlank(),
+                    onClick = {
+                        viewModel.onIntent(ChatIntent.RenameConversation(target.id, renameDraft))
+                        renameTarget = null
+                    },
+                )
+            },
+            dismissButton = {
+                RuoSecondaryButton(
+                    text = stringResource(R.string.cancel),
+                    onClick = { renameTarget = null },
+                )
+            },
+        )
+    }
+
+    if (deleteTarget != null) {
+        val target = requireNotNull(deleteTarget)
+        RuoConfirmDialog(
+            title = stringResource(R.string.delete_chat_dialog_title),
+            message = stringResource(R.string.delete_chat_dialog_message, target.title),
+            confirmText = stringResource(R.string.action_delete),
+            dismissText = stringResource(R.string.cancel),
+            isDestructive = true,
+            onConfirm = {
+                viewModel.onIntent(ChatIntent.DeleteConversation(target.id))
+                deleteTarget = null
+            },
+            onDismiss = { deleteTarget = null },
+        )
+    }
+
     ModalNavigationDrawer(
         drawerState = drawerState,
         scrimColor = RuoTheme.colors.scrim,
@@ -163,6 +229,13 @@ fun ChatScreen(
                     scope.launch { drawerState.close() }
                     viewModel.onIntent(ChatIntent.OpenConversation(id))
                 },
+                onRenameConversation = { conv ->
+                    renameDraft = conv.title
+                    renameTarget = conv
+                },
+                onDeleteConversation = { conv ->
+                    deleteTarget = conv
+                },
                 onNewChat = {
                     scope.launch { drawerState.close() }
                     viewModel.onIntent(ChatIntent.NewChat)
@@ -183,6 +256,10 @@ fun ChatScreen(
                     onToggleStudyMode = { viewModel.onIntent(ChatIntent.ToggleStudyMode) },
                     onNewChat = { viewModel.onIntent(ChatIntent.NewChat) },
                 )
+
+                if (state.isOffline) {
+                    OfflineBanner(modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
+                }
 
                 Box(
                     modifier = Modifier
@@ -212,12 +289,18 @@ fun ChatScreen(
                             ) { msg ->
                                 ChatMessageRow(
                                     message = msg,
-                                    canRequestFullSolution = !state.isStreaming,
+                                    canAct = !state.isStreaming,
                                     onCopyText = { text ->
                                         clipboard?.setPrimaryClip(ClipData.newPlainText("ruo", text))
                                         snackbarRes = R.string.copied_to_clipboard
                                     },
                                     onRetry = { viewModel.onIntent(ChatIntent.RetryMessage(msg.clientMsgId)) },
+                                    onRegenerate = {
+                                        viewModel.onIntent(ChatIntent.RegenerateReply(msg.clientMsgId))
+                                    },
+                                    onEditUserMessage = {
+                                        viewModel.onIntent(ChatIntent.StartEditMessage(msg))
+                                    },
                                     onRequestFullSolution = {
                                         viewModel.onIntent(ChatIntent.RequestFullSolution(solvePromptText))
                                     },
@@ -281,6 +364,12 @@ fun ChatScreen(
                                     modifier = Modifier.padding(bottom = 10.dp),
                                 )
                             }
+                            if (state.isEditingMessage) {
+                                EditingBanner(
+                                    onCancel = { viewModel.onIntent(ChatIntent.CancelEditMessage) },
+                                    modifier = Modifier.padding(bottom = 8.dp),
+                                )
+                            }
                             FloatingComposer(
                                 text = state.composerText,
                                 isStreaming = state.isStreaming,
@@ -289,6 +378,37 @@ fun ChatScreen(
                                 onStop = { viewModel.onIntent(ChatIntent.StopStreaming) },
                             )
                         }
+                    }
+                }
+            }
+            if (state.showPrivacyNoticeSheet) {
+                RuoBottomSheet(
+                    onDismissRequest = { viewModel.onIntent(ChatIntent.DismissPrivacyNotice) },
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = RuoTheme.spacing.screenPadding)
+                            .padding(bottom = 24.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.privacy_sheet_title),
+                            style = RuoTheme.typography.screenTitle,
+                            color = RuoTheme.colors.ink,
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = stringResource(R.string.privacy_notice_body),
+                            style = RuoTheme.typography.body,
+                            color = RuoTheme.colors.inkSoft,
+                        )
+                        Spacer(modifier = Modifier.height(20.dp))
+                        RuoPrimaryButton(
+                            text = stringResource(R.string.privacy_sheet_accept),
+                            onClick = { viewModel.onIntent(ChatIntent.AcceptPrivacyNotice) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 }
             }
@@ -348,31 +468,82 @@ private fun ChatTopBar(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ChatMessageRow(
     message: ChatMessageUi,
-    canRequestFullSolution: Boolean,
+    canAct: Boolean,
     onCopyText: (String) -> Unit,
     onRetry: () -> Unit,
+    onRegenerate: () -> Unit,
+    onEditUserMessage: () -> Unit,
     onRequestFullSolution: () -> Unit,
 ) {
     val colors = RuoTheme.colors
     if (message.role == MessageRole.USER) {
+        var showMenu by remember { mutableStateOf(false) }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End,
         ) {
-            Box(
-                modifier = Modifier
-                    .widthIn(max = 300.dp)
-                    .background(colors.ink, RuoTheme.shapes.userBubble)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-            ) {
-                Text(
-                    text = message.contentMd,
-                    style = RuoTheme.typography.bodyLarge,
-                    color = colors.onInk,
-                )
+            Box {
+                Box(
+                    modifier = Modifier
+                        .widthIn(max = 300.dp)
+                        .clip(RuoTheme.shapes.userBubble)
+                        .background(colors.ink, RuoTheme.shapes.userBubble)
+                        .combinedClickable(
+                            onClick = {},
+                            onLongClick = { showMenu = true },
+                        )
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                ) {
+                    Text(
+                        text = message.contentMd,
+                        style = RuoTheme.typography.bodyLarge,
+                        color = colors.onInk,
+                    )
+                }
+                DropdownMenu(
+                    expanded = showMenu,
+                    onDismissRequest = { showMenu = false },
+                    containerColor = colors.surface,
+                ) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(R.string.action_copy),
+                                style = RuoTheme.typography.body,
+                                color = colors.ink,
+                            )
+                        },
+                        leadingIcon = {
+                            RuoIcon(resId = RuoIcons.Copy, contentDescription = null, size = 18.dp)
+                        },
+                        onClick = {
+                            showMenu = false
+                            onCopyText(message.contentMd)
+                        },
+                    )
+                    if (canAct) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.action_edit_resend),
+                                    style = RuoTheme.typography.body,
+                                    color = colors.ink,
+                                )
+                            },
+                            leadingIcon = {
+                                RuoIcon(resId = RuoIcons.Rename, contentDescription = null, size = 18.dp)
+                            },
+                            onClick = {
+                                showMenu = false
+                                onEditUserMessage()
+                            },
+                        )
+                    }
+                }
             }
         }
     } else {
@@ -458,7 +629,19 @@ private fun ChatMessageRow(
                         containerColor = Color.Transparent,
                         contentColor = colors.inkSoft,
                     )
-                    if (canRequestFullSolution && message.studyStep in 1..2) {
+                    if (canAct) {
+                        RuoRoundIconButton(
+                            iconRes = RuoIcons.Regenerate,
+                            contentDescription = stringResource(R.string.cd_regenerate),
+                            onClick = onRegenerate,
+                            visualSize = 36.dp,
+                            iconSize = 18.dp,
+                            elevated = false,
+                            containerColor = Color.Transparent,
+                            contentColor = colors.inkSoft,
+                        )
+                    }
+                    if (canAct && message.studyStep in 1..2) {
                         RuoSecondaryButton(
                             text = stringResource(R.string.show_full_solution),
                             onClick = onRequestFullSolution,
@@ -501,6 +684,70 @@ private fun StudyStepBadge(step: Int) {
             text = label,
             style = RuoTheme.typography.chip,
             color = colors.ink,
+        )
+    }
+}
+
+@Composable
+private fun OfflineBanner(modifier: Modifier = Modifier) {
+    val colors = RuoTheme.colors
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(colors.surfaceMuted, RuoTheme.shapes.pill)
+            .border(1.dp, colors.hairline, RuoTheme.shapes.pill)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        RuoIcon(
+            resId = RuoIcons.Offline,
+            contentDescription = null,
+            size = 16.dp,
+            tint = colors.inkSoft,
+        )
+        Text(
+            text = stringResource(R.string.offline_banner_text),
+            style = RuoTheme.typography.caption,
+            color = colors.inkSoft,
+        )
+    }
+}
+
+@Composable
+private fun EditingBanner(
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = RuoTheme.colors
+    Row(
+        modifier = modifier
+            .background(colors.surfaceMuted, RuoTheme.shapes.pill)
+            .border(1.dp, colors.hairline, RuoTheme.shapes.pill)
+            .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        RuoIcon(
+            resId = RuoIcons.Rename,
+            contentDescription = null,
+            size = 14.dp,
+            tint = colors.inkSoft,
+        )
+        Text(
+            text = stringResource(R.string.editing_message_banner),
+            style = RuoTheme.typography.caption,
+            color = colors.inkSoft,
+        )
+        RuoRoundIconButton(
+            iconRes = RuoIcons.Close,
+            contentDescription = stringResource(R.string.cd_cancel_edit),
+            onClick = onCancel,
+            visualSize = 28.dp,
+            iconSize = 14.dp,
+            elevated = false,
+            containerColor = Color.Transparent,
+            contentColor = colors.inkSoft,
         )
     }
 }
@@ -570,6 +817,7 @@ private fun FloatingComposer(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RuoDrawerContent(
     conversations: List<ConversationSummary>,
@@ -582,6 +830,8 @@ private fun RuoDrawerContent(
     onOpenHistory: () -> Unit,
     onOpenSettings: () -> Unit,
     onSelectConversation: (String) -> Unit,
+    onRenameConversation: (ConversationSummary) -> Unit,
+    onDeleteConversation: (ConversationSummary) -> Unit,
     onNewChat: () -> Unit,
 ) {
     val colors = RuoTheme.colors
@@ -677,23 +927,74 @@ private fun RuoDrawerContent(
                     ) {
                         items(filtered, key = { it.id }) { conv ->
                             val isActive = conv.id == activeConversationId
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clip(RuoTheme.shapes.pill)
-                                    .background(if (isActive) colors.surfaceMuted else Color.Transparent)
-                                    .clickable(role = Role.Button) { onSelectConversation(conv.id) }
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = conv.title,
-                                    style = RuoTheme.typography.body,
-                                    color = colors.ink,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                            var showConvMenu by remember { mutableStateOf(false) }
+                            Box {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clip(RuoTheme.shapes.pill)
+                                        .background(if (isActive) colors.surfaceMuted else Color.Transparent)
+                                        .combinedClickable(
+                                            role = Role.Button,
+                                            onClick = { onSelectConversation(conv.id) },
+                                            onLongClick = { showConvMenu = true },
+                                        )
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = conv.title,
+                                        style = RuoTheme.typography.body,
+                                        color = colors.ink,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = showConvMenu,
+                                    onDismissRequest = { showConvMenu = false },
+                                    containerColor = colors.surface,
+                                ) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = stringResource(R.string.action_rename),
+                                                style = RuoTheme.typography.body,
+                                                color = colors.ink,
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            RuoIcon(resId = RuoIcons.Rename, contentDescription = null, size = 18.dp)
+                                        },
+                                        onClick = {
+                                            showConvMenu = false
+                                            onRenameConversation(conv)
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = stringResource(R.string.action_delete),
+                                                style = RuoTheme.typography.body,
+                                                color = colors.error,
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            RuoIcon(
+                                                resId = RuoIcons.Delete,
+                                                contentDescription = null,
+                                                size = 18.dp,
+                                                tint = colors.error,
+                                            )
+                                        },
+                                        onClick = {
+                                            showConvMenu = false
+                                            onDeleteConversation(conv)
+                                        },
+                                    )
+                                }
                             }
                         }
                         item(key = "see_all") {

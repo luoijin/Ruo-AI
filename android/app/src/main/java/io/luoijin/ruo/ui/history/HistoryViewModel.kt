@@ -41,10 +41,40 @@ class HistoryViewModel(
         viewModelScope.launch {
             val client = runCatching { sessionCoordinator.getClient() }.getOrNull() ?: return@launch
             sessionCoordinator.runWithSessionRetry { it.syncHistory(HistorySyncConfig()) }
-            val query = _uiState.value.query.takeIf { it.isNotBlank() }
-            val items = runCatching { client.listConversations(query = query, limit = 50u) }
-                .getOrDefault(emptyList())
-            _uiState.update { it.copy(conversations = items) }
+            loadLocalConversations()
         }
+    }
+
+    fun renameConversation(conversationId: String, newTitle: String) {
+        val trimmed = newTitle.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            sessionCoordinator.runWithSessionRetry { client ->
+                client.updateConversation(
+                    conversationId = conversationId,
+                    title = trimmed,
+                    activeLanguage = null,
+                    studyModeDefault = null,
+                )
+            }
+            loadLocalConversations()
+        }
+    }
+
+    fun deleteConversation(conversationId: String) {
+        viewModelScope.launch {
+            sessionCoordinator.runWithSessionRetry { client ->
+                client.deleteConversation(conversationId)
+            }
+            loadLocalConversations()
+        }
+    }
+
+    private suspend fun loadLocalConversations() {
+        val client = runCatching { sessionCoordinator.getClient() }.getOrNull() ?: return
+        val query = _uiState.value.query.takeIf { it.isNotBlank() }
+        val items = runCatching { client.listConversations(query = query, limit = 50u) }
+            .getOrDefault(emptyList())
+        _uiState.update { it.copy(conversations = items) }
     }
 }

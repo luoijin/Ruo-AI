@@ -1,6 +1,9 @@
 # Resume — Ruo AI Phase 1 (deadline mode)
 
-**Main at last verification:** `c8a0df7` (PR **#29** Day 0 UI_STYLE/assets, PR **#30** Day 1 latency/keepalive, PR **#31** Day 1 UI/auth/chat merged). **Day 2 branch (`feat/day2-nlp-language-study`):** multilingual NLP (`en`, `tl-PH`, `taglish`, `ceb`, `ceb-en`), 3-step Study Mode ladder, `0003_lang_locked` migration, `GET`/`PATCH /v1/me`, 24-prompt `evals/`, and Android Study pill / `Hint X of 3` / `Show full solution` / Settings (`Study mode default`, `App language`). **No secrets in this file.**
+**Main at last verification:** `71720ab` (PR **#32** Day 2 NLP/Study Mode/UTC timestamps merged). **Day 3 branch (`feat/day3-history-actions-privacy-offline`):** conversation rename & delete (drawer + History), assistant regenerate & user edit/resend (`parent_message_id`), persistent offline banner, one-time Gemini free-tier privacy notice sheet, and Settings Privacy & About screens (English + Filipino). **No secrets in this file.**
+
+## Day 3 status (2026-12-08)
+- **Android (`android/`):** `HistoryScreen`/`HistoryViewModel` & `ChatScreen`/`ChatViewModel` (rename, delete, regenerate, edit & resend, offline banner, one-time privacy notice sheet), `RuoSessionCoordinator.isOffline`, `SessionPreferences.privacyNoticeAccepted`, `SettingsScreen` (`PrivacySettingsScreen`, `AboutSettingsScreen`), and English + Filipino `strings.xml`.
 
 ## Day 2 status (2026-12-08)
 - **Backend (`ai-service/`):** `app/nlp/` (`language.py`, `study.py`, `prompts.py`), `0003_lang_locked` (`conversations.language_locked`), `GET`/`PATCH /v1/me` (`ui_lang`, `preferred_ai_lang`), `tests/test_nlp_and_study.py`, and `evals/` (`prompts.json` + `test_evals.py`).
