@@ -1,20 +1,72 @@
 package io.luoijin.ruo
 
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
+import io.luoijin.ruo.core.ui.theme.RuoTheme
+import io.luoijin.ruo.data.SessionPreferences
+import io.luoijin.ruo.data.ThemeMode
+import io.luoijin.ruo.ui.RuoAppViewModelFactory
 import io.luoijin.ruo.ui.RuoNavigation
-import io.luoijin.ruo.ui.theme.RuoTheme
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    @Inject
+    lateinit var sessionPreferences: SessionPreferences
+
+    @Inject
+    lateinit var viewModelFactory: RuoAppViewModelFactory
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val initialTheme = sessionPreferences.themeMode.value
+        val initialDark = when (initialTheme) {
+            ThemeMode.DARK -> true
+            ThemeMode.LIGHT -> false
+            ThemeMode.AUTOMATIC -> (resources.configuration.uiMode and
+                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+        }
+        applySystemBars(initialDark)
+
         setContent {
-            RuoTheme {
-                RuoNavigation()
+            val themeMode by sessionPreferences.themeMode.collectAsStateWithLifecycle()
+            val hasSession by sessionPreferences.hasSession.collectAsStateWithLifecycle()
+            val systemDark = isSystemInDarkTheme()
+            val darkTheme = when (themeMode) {
+                ThemeMode.AUTOMATIC -> systemDark
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+
+            LaunchedEffect(darkTheme) {
+                applySystemBars(darkTheme)
+            }
+
+            RuoTheme(darkTheme = darkTheme) {
+                RuoNavigation(
+                    hasSession = hasSession,
+                    viewModelFactory = viewModelFactory,
+                )
             }
         }
+    }
+
+    private fun applySystemBars(darkTheme: Boolean) {
+        val style = if (darkTheme) {
+            SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+        } else {
+            SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+        }
+        enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
     }
 }

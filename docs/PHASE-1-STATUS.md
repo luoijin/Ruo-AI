@@ -1,7 +1,12 @@
 # Phase 1 Status
 
-- **Purpose:** Single source of truth for Phase 1 gate state; Lead-only (updated by sole engineer in 4-day deadline mode). Refreshed 2026-12-07 (Day 0).
-- **Current Gate:** **Gate 4 (Compose screens + M1–M4 deadline build)** — owner-approved for 4-day deadline sprint (email-code sign-in first; Google sign-in deferred unless OAuth clients finished; UI spec `docs/UI_STYLE.md` + font/icon assets approved). Gate 1, Gate 2, Gate 3A, Gate 3B complete.
+- **Purpose:** Single source of truth for Phase 1 gate state; Lead-only (updated by sole engineer in 4-day deadline mode). Refreshed 2026-12-07 (Day 1).
+- **Current Gate:** **Gate 4 (Compose screens + M1–M4 deadline build)** — Day 1 complete (`feat/day1-ui-auth-chat` PR pending CI); PR #29 (`b07615f`) and PR #30 (`6bab322`) merged on `main`.
+
+## Day 1 snapshot (2026-12-07)
+- **Backend latency & keep-alive (PR #30 merged `6bab322`, CI `47844137366` 4/4 green):** `gemini-3.5-flash-lite` primary + `gemini-3.5-flash` (`MINIMAL` thinking) fallback + SSE `status` keep-alive (`SSE_KEEPALIVE_INTERVAL_SECONDS=15`). Local `ruo-backend` running live Gemini (`first_delta=0.95s` in end-to-end SSE smoke); `pytest -q` **32 passed** (`ruo_test`).
+- **Android Day 1 (`feat/day1-ui-auth-chat`):** `:core:ui` monochrome `RuoTheme`, Plus Jakarta Sans typography, §10 components, pure-Compose `RuoMarkdownText`, 20 additional Solar outline drawables, and `r.` logo mark/launcher icon; `:app` Keystore-encrypted `SessionPreferences`, `AuthApiClient`, `RuoSessionCoordinator`, email OTP sign-in/verify, drawer shell, streaming chat + Stop + 40ms delta batching, History search, Settings + Theme (Automatic/Light/Dark) + Sign out, English/Filipino `strings.xml`.
+- **Android checks:** `:core:ui:testDebugUnitTest :core:ui:lintDebug :core:rustbridge:testDebugUnitTest :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest` passed (`BUILD SUCCESSFUL`). `app-debug.apk` installed & launched on `RKY-LX2` (API 34) with `adb reverse tcp:8000 tcp:8000`. Note: pre-existing `SqlCipherInstrumentedTest` line 90 fails on `RKY-LX2` because Rust PR #13 returns `CoreException.KeyUnavailable` (not `InvalidKey`) for an empty key on an existing DB.
 
 ## Day 0 snapshot (2026-12-07)
 - **Baseline on `origin/main` (`904a60c`):** Backend `ruff` clean, `pytest -q` **30 passed** (`ruo_test`); Android `:app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest :core:rustbridge:testDebugUnitTest` passed. HTTPS enforcement in non-debug verified in `core-rust/ruo_core/src/lib.rs` + CI + release `AndroidManifest.xml`.

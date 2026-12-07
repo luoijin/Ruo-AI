@@ -1,0 +1,70 @@
+package io.luoijin.ruo.ui.settings
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import io.luoijin.ruo.data.RuoSessionCoordinator
+import io.luoijin.ruo.data.SessionPreferences
+import io.luoijin.ruo.data.ThemeMode
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class SettingsUiState(
+    val themeMode: ThemeMode = ThemeMode.AUTOMATIC,
+    val userEmail: String? = null,
+    val showSignOutDialog: Boolean = false,
+)
+
+sealed interface SettingsEffect {
+    data object SignedOut : SettingsEffect
+}
+
+class SettingsViewModel(
+    private val sessionPreferences: SessionPreferences,
+    private val sessionCoordinator: RuoSessionCoordinator,
+) : ViewModel() {
+    private val _uiState = MutableStateFlow(
+        SettingsUiState(
+            themeMode = sessionPreferences.themeMode.value,
+            userEmail = sessionPreferences.userEmail.value,
+        ),
+    )
+    val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
+
+    private val _effects = MutableSharedFlow<SettingsEffect>()
+    val effects: SharedFlow<SettingsEffect> = _effects.asSharedFlow()
+
+    init {
+        viewModelScope.launch {
+            sessionPreferences.themeMode.collect { mode ->
+                _uiState.update { it.copy(themeMode = mode) }
+            }
+        }
+        viewModelScope.launch {
+            sessionPreferences.userEmail.collect { email ->
+                _uiState.update { it.copy(userEmail = email) }
+            }
+        }
+    }
+
+    fun selectTheme(mode: ThemeMode) {
+        sessionPreferences.setThemeMode(mode)
+    }
+
+    fun setSignOutDialogVisible(visible: Boolean) {
+        _uiState.update { it.copy(showSignOutDialog = visible) }
+    }
+
+    fun confirmSignOut() {
+        _uiState.update { it.copy(showSignOutDialog = false) }
+        viewModelScope.launch {
+            sessionCoordinator.signOut()
+            _effects.emit(SettingsEffect.SignedOut)
+        }
+    }
+}

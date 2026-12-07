@@ -41,6 +41,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     defaultConfig {
@@ -89,6 +90,7 @@ android {
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2026.06.01")
     implementation(project(":core:rustbridge"))
+    implementation(project(":core:ui"))
     implementation(composeBom)
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.compose.material3:material3")

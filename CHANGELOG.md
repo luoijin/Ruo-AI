@@ -18,6 +18,8 @@ Every merged change updates this file under `[Unreleased]`.
 
 ## [Unreleased]
 ### Added
+- Monochrome `:core:ui` `RuoTheme` tokens, explicit Plus Jakarta Sans `FontFamily`, §10 shared Compose components, pure-Compose `RuoMarkdownText` renderer, 20 additional Solar outline drawables, and Ruo AI `r.` brand mark (`ic_ruo_mark.xml`) and adaptive launcher icon.
+- Day 1 Android app screens and bridge integration: Keystore-encrypted `SessionPreferences`, `AuthApiClient` (with release HTTPS enforcement), `RuoSessionCoordinator` (lazy `RuoClient` + 401 refresh retry + wipe on sign-out), email-code `SignInScreen`/`VerifyCodeScreen`, `ModalNavigationDrawer` chat shell, `ChatScreen` (40ms batched streaming, waiting dots, Stop, copy, scroll-to-bottom), `HistoryScreen`, `SettingsScreen`/`ThemeSettingsScreen`, and English/Filipino `strings.xml`.
 - Backend SSE `status` keep-alive event and `: keep-alive` comment (`SSE_KEEPALIVE_INTERVAL_SECONDS`, default `15`, `0` disables) documented in `docs/API_CONTRACT.md` and `infra/.env.example`.
 - Authoritative monochrome UI design system spec (`docs/UI_STYLE.md`), `:core:ui` module skeleton with bundled static Plus Jakarta Sans fonts (`regular`, `medium`, `semibold`, `bold`), initial Solar vector drawables (`ic_*.xml`), and third-party license/attribution notices in `docs/third-party/`.
 - **Deadline integration PR #26 + docs PRs #27-#28:** merged PRs #17-#25 + `agent/rust/gate3a-pr4-retry` in required order; conflict/status + CHANGELOG union; explicit Android `STREAM_BUSY`; invalid-cursor fix; contract corrections; `docs/PHASE-1-STATUS.md`, `docs/MULTI_AGENT.md`, `docs/RESUME.md`, `AGENTS.md`, `docs/API_CONTRACT.md` updates; current merge queue + verified sha/CI. No new feature; Gate 4A not approved.

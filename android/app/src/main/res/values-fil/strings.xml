@@ -1,10 +1,86 @@
 <resources>
     <string name="app_name">Ruo AI</string>
-    <string name="app_shell_description">Handa na ang balangkas ng app. Hindi pa kasama rito ang pag-sign in at pakikipag-chat.</string>
-    <string name="sign_in_title">Placeholder ng pag-sign in</string>
-    <string name="chat_title">Placeholder ng chat</string>
-    <string name="history_title">Placeholder ng mga usapan</string>
-    <string name="settings_title">Placeholder ng mga setting</string>
-    <string name="placeholder_description">Idaragdag ang mga screen ng feature sa mga susunod na hakbang ng Gate 4.</string>
+    <string name="brand_title">ruo.</string>
     <string name="back">Bumalik</string>
+
+    <!-- Sign in -->
+    <string name="sign_in_title">mag-sign in.</string>
+    <string name="sign_in_subtitle">Mag-sign in gamit ang email mo para magsimulang mag-aral.</string>
+    <string name="email_placeholder">Email address</string>
+    <string name="invite_code_placeholder">Invite code (para sa bagong user)</string>
+    <string name="send_code">Magpadala ng code</string>
+    <string name="verify_title">i-verify.</string>
+    <string name="verify_subtitle">Ilagay ang 6-digit code na ipinadala sa %1$s</string>
+    <string name="code_placeholder">6-digit code</string>
+    <string name="verify_button">I-verify</string>
+    <string name="resend_code">Ipadala muli</string>
+    <string name="validation_email_required">Maglagay ng wastong email address.</string>
+    <string name="validation_code_required">Ilagay ang 6-digit code.</string>
+    <string name="auth_error_invite_required">Kailangan ng invite code para sa bagong beta account.</string>
+    <string name="auth_error_invalid_invite">Mali o nagamit na ang invite code na iyan.</string>
+    <string name="auth_error_invite_expired">Nag-expire na ang invite code na iyan.</string>
+    <string name="auth_error_invalid_otp">Maling code. Pakitingnan at subukan muli.</string>
+    <string name="auth_error_expired_otp">Nag-expire na ang code. Humiling ng bago.</string>
+    <string name="auth_error_too_many_attempts">Masyadong maraming pagsubok. Humiling ng bagong code.</string>
+    <string name="auth_error_rate_limited">Masyadong maraming hiling. Maghintay sandali.</string>
+    <string name="auth_error_network">Hindi maabot ang server. Tingnan ang koneksyon mo.</string>
+    <string name="auth_error_generic">Hindi makumpleto ang pag-sign in. Subukan muli.</string>
+
+    <!-- Navigation & drawer -->
+    <string name="cd_open_drawer">Buksan ang menu</string>
+    <string name="cd_new_chat">Bagong usapan</string>
+    <string name="cd_search">Maghanap ng usapan</string>
+    <string name="cd_settings">Buksan ang mga setting</string>
+    <string name="cd_back">Bumalik</string>
+    <string name="cd_clear_search">Burahin ang paghahanap</string>
+    <string name="nav_history">Kasaysayan</string>
+    <string name="nav_settings">Mga setting</string>
+    <string name="new_chat">Bagong usapan</string>
+    <string name="see_all">Tingnan lahat</string>
+    <string name="drawer_recent_label">KAMAKAILAN</string>
+    <string name="drawer_no_conversations">Wala pang usapan.</string>
+    <string name="default_conversation_title">Bagong usapan</string>
+
+    <!-- Chat -->
+    <string name="empty_greeting">paano kita matutulungan.</string>
+    <string name="composer_placeholder">Magtanong kahit ano…</string>
+    <string name="cd_send_message">Ipadala ang mensahe</string>
+    <string name="cd_stop_streaming">Ihinto ang sagot</string>
+    <string name="cd_scroll_to_bottom">Bumaba sa pinakahuli</string>
+    <string name="cd_copy_message">Kopyahin ang mensahe</string>
+    <string name="cd_copy_code">Kopyahin ang code</string>
+    <string name="copied_to_clipboard">Nakopya</string>
+    <string name="waiting_for_model">naghihintay sa modelo</string>
+    <string name="retry">Subukan muli</string>
+    <string name="stopped_label">Inihinto</string>
+
+    <!-- Core errors -->
+    <string name="err_network">Naputol ang koneksyon. Tingnan ang network at subukan muli.</string>
+    <string name="err_rate_limited">Naabot ang limitasyon. Maghintay sandali bago sumubok muli.</string>
+    <string name="err_rate_limited_retry">Naabot ang limitasyon. Subukan muli pagkalipas ng %1$ds.</string>
+    <string name="err_quota_exceeded">Naabot na ang pang-araw-araw na limitasyon sa mensahe.</string>
+    <string name="err_quota_exceeded_retry">Naabot ang limitasyon ngayong araw. Subukan muli sa %1$ds.</string>
+    <string name="err_stream_busy">May ibang sagot pang tinatapos. Subukan muli sandali.</string>
+    <string name="err_unauthenticated">Nag-expire ang session. Mag-sign in muli.</string>
+    <string name="err_generic">May nangyaring mali. Subukan muli.</string>
+
+    <!-- History -->
+    <string name="history_title">kasaysayan.</string>
+    <string name="search_conversations_placeholder">Maghanap ng usapan</string>
+    <string name="history_empty">Walang tugmang usapan.</string>
+
+    <!-- Settings -->
+    <string name="settings_title">mga setting.</string>
+    <string name="settings_section_appearance">ANYO</string>
+    <string name="settings_section_account">ACCOUNT</string>
+    <string name="settings_theme">Tema</string>
+    <string name="settings_sign_out">Mag-sign out</string>
+    <string name="theme_title">tema.</string>
+    <string name="theme_automatic">Awtomatiko</string>
+    <string name="theme_light">Maliwanag</string>
+    <string name="theme_dark">Madilim</string>
+    <string name="sign_out_dialog_title">Mag-sign out?</string>
+    <string name="sign_out_dialog_message">Buburahin ng pag-sign out ang mga naka-cache na usapan at naka-encrypt na lokal na data sa device na ito.</string>
+    <string name="sign_out_confirm">Mag-sign out</string>
+    <string name="cancel">Kanselahin</string>
 </resources>
