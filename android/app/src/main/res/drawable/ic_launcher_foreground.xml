@@ -3,13 +3,11 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Ruo AI "r." adaptive launcher foreground (safe zone centered 28..80) -->
     <path
-        android:fillColor="#FAF9F6"
-        android:pathData="M30,20h48v68h-48z" />
+        android:fillColor="#FFFFFF"
+        android:pathData="M31.5,33.625 L61.137,33.625 L61.137,47.547 L48.375,47.547 A2.953,2.953 0 0,0 45.422,50.5 L45.422,69.01 L31.5,69.01 Z" />
     <path
-        android:fillColor="#1E4D4B"
-        android:pathData="M39,34h30v4h-30zM39,45h30v4h-30zM39,56h22v4h-22z" />
-    <path
-        android:fillColor="#D97706"
-        android:pathData="M39,69h18v5h-18z" />
+        android:fillColor="#FFFFFF"
+        android:pathData="M64.539,54.244 A7.383,7.383 0 1,1 64.539,69.01 A7.383,7.383 0 1,1 64.539,54.244 Z" />
 </vector>

@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Ruo AI "r." mark derived from owner-provided 1024x1024 logo -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M3,4.125 L16.172,4.125 L16.172,10.3125 L10.5,10.3125 A1.3125,1.3125 0 0,0 9.1875,11.625 L9.1875,19.852 L3,19.852 Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M17.684,13.289 A3.281,3.281 0 1,1 17.684,19.851 A3.281,3.281 0 1,1 17.684,13.289 Z" />
+</vector>
