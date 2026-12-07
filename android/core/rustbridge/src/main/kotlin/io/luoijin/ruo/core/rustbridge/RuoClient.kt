@@ -297,7 +297,7 @@ class RuoClient private constructor(
     }
 }
 
-private fun CoreException.toSafeError(): SafeCoreError = when (this) {
+internal fun Throwable.toSafeCoreError(): SafeCoreError = when (this) {
     is CoreException.Unauthenticated -> safe(CoreFailureCode.UNAUTHENTICATED)
     is CoreException.QuotaExceeded -> safe(CoreFailureCode.QUOTA_EXCEEDED, false, retryAfterSec)
     is CoreException.RateLimited -> safe(CoreFailureCode.RATE_LIMITED, true, retryAfterSec)
@@ -312,7 +312,12 @@ private fun CoreException.toSafeError(): SafeCoreError = when (this) {
     is CoreException.DatabaseCorrupt -> safe(CoreFailureCode.DATABASE_CORRUPT)
     is CoreException.SchemaTooNew -> safe(CoreFailureCode.SCHEMA_TOO_NEW)
     is CoreException.Internal -> safe(CoreFailureCode.INTERNAL, retryable, retryAfterSec)
+    // shortcut: unmapped future CoreException (e.g. STREAM_BUSY) -> non-retryable INTERNAL to avoid retry storms; add explicit mapping when variant lands
+    is CoreException -> SafeCoreError(CoreFailureCode.INTERNAL, retryable = false, retryAfterSec = null)
+    else -> SafeCoreError(CoreFailureCode.INTERNAL, retryable = false, retryAfterSec = null)
 }
+
+private fun CoreException.toSafeError(): SafeCoreError = toSafeCoreError()
 
 private fun CoreException.safe(
     code: CoreFailureCode,
