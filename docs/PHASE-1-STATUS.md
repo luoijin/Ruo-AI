@@ -16,7 +16,7 @@ Covered PRs/branch: **#17, #18, #19, #20, #21, #22, #23, #24, #25**, and **`agen
 
 **Scope:** replaces only the `REVIEW VERDICT` requirement for the listed PRs/branch when (a)-(c) are satisfied; checks + Lead checklist + this owner waiver replace verdict. **No Gate 4A approval.**
 
-**Merge queue emptied for listed PRs + source branch.** No listed PRs remain pending. Required source PRs are **MERGED**; integration PR #26 is **MERGED**; only follow-up docs PR in flight (merge after CI green under waiver). No source PRs are dropped; no branches deleted. Unrelated untracked `docs/UI_STYLE.md`, `design-assets/`, stale branches/worktrees not in scope.
+**Merge queue emptied for listed PRs + source branch.** No listed PRs remain pending. Required source PRs are **MERGED**; integration PR #26 is **MERGED**; follow-up docs PR #27 is **MERGED**; no open PRs at verification. No source PRs are dropped; no branches deleted. Unrelated untracked `docs/UI_STYLE.md`, `design-assets/`, stale branches/worktrees not in scope.
 
 ### Deadline integration merged — 2026-12-07
 - **Integration PR [#26](https://github.com/luoijin/Ruo-AI/pull/26)** `chore: integrate pending Phase 1 PRs (deadline mode)`; **merge commit `4d7fc9ad8cae0a3c49bcbeb74748589c5d84e9fb`**; exact merged integration head `b79491587882b5a3930432cc8ae80a2d54d295f6`; integration checks **4/4 green** run `47813735144`. **Merge commit**, not squash. **Main checks green** run `47814997533` at `4d7fc9a...`. PR checklist comments posted for sources + integration under waiver.
@@ -129,7 +129,7 @@ Earlier recorded: "7d37f43, 2cdae61, ac7a8ad NOT on main". Now on `origin/main`,
 - **(f) Plugin: wait for Reviewer audit** — no plugin installed/enabled; ponytail suggestion stands pending owner + Reviewer supply-chain audit (sheet f).
 
 ## Open PRs
-No listed source PRs remain open; integration PR #26 merged; **only this follow-up docs PR in flight**. Current main sha `4d7fc9ad8cae0a3c49bcbeb74748589c5d84e9fb`; main CI `47814997533`. Full recently merged list in **Deadline integration merged**; earlier PRs #2-#25 preserved in history. No branches or unrelated untracked files deleted.
+No listed source PRs remain open; integration PR #26 + follow-up docs PR #27 merged. Current verified main sha `aff7ee9d6d18b57b3c0ee993752ecb7462489aba`; main CI `47819031566`, 4/4. Full recently merged list in **Deadline integration merged**; earlier PRs #2-#25 preserved in history. No branches or unrelated untracked files deleted.
 
 ## Blockers board
 - **Current Round 7:** listed PRs + integration merged under verbatim owner waiver; PR #17 remains **merged** in PR26, not pending verdict; sources closed by reachable commits; follow-up docs PR only; no secrets; no Gate4A. Earlier `PR remains unmerged` / `OPEN` lines above are historical round snapshots. **Contract reconciliation fixed in PR #14 + PR25 + PR26; API `STREAM_BUSY`, invalid-cursor + `VALIDATION_ERROR` + matching Rust/Android mappings corrected; PR23 remains proposal/open contract.**
