@@ -6,6 +6,16 @@
 ## Merge queue (Lead merges only; owner does not merge PRs)
 Rule: order = foundation/security first, then PRs with complete verdicts oldest first; a stacked PR waits for its parent. A PR is merged only when it is ready (checks green on the current head sha AND a `REVIEW VERDICT: APPROVE` naming that exact sha; verdict void after new commits). Lead asks the owner only for gate-level approvals.
 
+## Owner waiver — 2026-12-07 (recorded verbatim)
+> "The Reviewer is out of quota. For the PRs listed here I waive the requirement of a REVIEW VERDICT naming the head sha."
+
+Covered PRs/branch: **#17, #18, #19, #20, #21, #22, #23, #24, #25**, and **`agent/rust/gate3a-pr4-retry`** (Rust `STREAM_BUSY`; pushed, no PR yet). Conditions:
+- **(a) CI is green (all jobs) on the exact head being merged**, re-run after any rebase or conflict resolution.
+- **(b) Lead personally checked each diff against `docs/MULTI_AGENT.md`** (identity, no secrets, scope, tests present, no weakened checks, no edits outside the PR's own area) and wrote result as a PR comment.
+- **(c) Existing Reviewer comments are advisory only:** verdicts on #18, #19, #22 name a branch instead of a sha; two comments on #17 lack sha + evidence.
+
+**Scope:** replaces only the `REVIEW VERDICT` requirement for the listed PRs/branch when (a)-(c) are satisfied; checks + Lead checklist + this owner waiver replace verdict. **No Gate 4A approval.**
+
 | # | PR | Role | Depends on | Checks on current head sha | Latest REVIEW VERDICT (sha it names) | Ready? |
 |---|----|------|-----------|---------------------------|--------------------------------------|--------|
 | 1 | https://github.com/luoijin/Ruo-AI/pull/13 `feat(rust): Gate 3A conditions 1 and 4` | Rust | none (base 5eb726c) | **green 1814360** (run 46939665238, 4/4) | **APPROVE @ 1814360** (corrected 2026-12-03; prior verdict named `75497c1`/"need to fetch" and falsely claimed HTTPS via docs) | **MERGED** 2026-12-03 → `7ac5c8a` |

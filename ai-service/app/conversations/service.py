@@ -27,7 +27,10 @@ from app.safety.quotas import check_and_increment_quota
 def _naive_utc(value: datetime | None) -> datetime | None:
     # Timestamp columns are naive UTC; clients often echo cursors as aware `...Z` values.
     if value is not None and value.tzinfo is not None:
-        return value.astimezone(UTC).replace(tzinfo=None)
+        try:
+            return value.astimezone(UTC).replace(tzinfo=None)
+        except (OSError, OverflowError, ValueError) as exc:
+            raise AppException(422, "INVALID_CURSOR", "Invalid Cursor", "Invalid cursor timestamp.") from exc
     return value
 
 

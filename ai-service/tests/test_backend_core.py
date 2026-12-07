@@ -10,7 +10,7 @@ from sqlalchemy import select
 
 from app.auth.service import create_access_token, hash_token
 from app.conversations.schemas import SendMessageRequest
-from app.conversations.service import stream_chat_messages
+from app.conversations.service import _naive_utc, stream_chat_messages
 from app.core.config import (
     DEV_GOOGLE_CLIENT_ID_PLACEHOLDER,
     DEV_JWT_SECRET_PLACEHOLDER,
@@ -353,6 +353,18 @@ async def test_conversation_keyset_and_delete_tombstone(client: AsyncClient):
 def _with_utc_designator(timestamp: str) -> str:
     """Turn a naive ISO timestamp into the aware `...Z` form clients send back."""
     return timestamp if timestamp.endswith("Z") else f"{timestamp}Z"
+
+
+def test_out_of_range_aware_cursor_is_invalid_cursor_not_server_error():
+    value = datetime.fromisoformat("0001-01-01T00:00:00+00:01")
+
+    with pytest.raises(AppException) as caught:
+        _naive_utc(value)
+
+    assert caught.value.status_code == 422
+    assert 400 <= caught.value.status_code < 500
+    assert caught.value.code == "INVALID_CURSOR"
+    assert caught.value.detail == "Invalid cursor timestamp."
 
 
 @pytest.mark.asyncio
