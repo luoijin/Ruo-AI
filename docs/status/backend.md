@@ -28,3 +28,5 @@
 - Lead/Rust/Android: document the backend-to-client error mapping `RATE_LIMIT_EXCEEDED` -> `RATE_LIMITED` (daily quota `QUOTA_EXCEEDED` stays `QUOTA_EXCEEDED`).
 
 **Next step:** latency investigation (task 7) after PR #11 is reviewed.
+
+**SSE keep-alive:** proposal only (no implementation) in [backend-sse-keepalive-proposal.md](backend-sse-keepalive-proposal.md); needs owner approval of the `status` event and the 15 s configurable default.
