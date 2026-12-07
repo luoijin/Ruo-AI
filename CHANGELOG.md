@@ -18,6 +18,7 @@ Every merged change updates this file under `[Unreleased]`.
 
 ## [Unreleased]
 ### Added
+- Authoritative monochrome UI design system spec (`docs/UI_STYLE.md`), `:core:ui` module skeleton with bundled static Plus Jakarta Sans fonts (`regular`, `medium`, `semibold`, `bold`), initial Solar vector drawables (`ic_*.xml`), and third-party license/attribution notices in `docs/third-party/`.
 - **Deadline integration PR #26 + docs PRs #27-#28:** merged PRs #17-#25 + `agent/rust/gate3a-pr4-retry` in required order; conflict/status + CHANGELOG union; explicit Android `STREAM_BUSY`; invalid-cursor fix; contract corrections; `docs/PHASE-1-STATUS.md`, `docs/MULTI_AGENT.md`, `docs/RESUME.md`, `AGENTS.md`, `docs/API_CONTRACT.md` updates; current merge queue + verified sha/CI. No new feature; Gate 4A not approved.
 - Add Postgres coverage for `parent_message_id` on fresh sends, replay and regenerate. *(PR #20)*
 - Add Postgres coverage that non-final message rows expose `status` for refetch and are excluded from provider history. *(PR #21)*
@@ -46,6 +47,7 @@ Every merged change updates this file under `[Unreleased]`.
 - Rust Core: new `StreamBusy` CoreError variant (stable code `STREAM_BUSY`), retryable, carrying `retry_after_sec`; returned when a conversation's original stream is still in progress and the retry budget is exhausted.
 
 ### Changed
+- Superseded the earlier teal/amber visual direction in `docs/ANDROID_CLIENT.md` with a link to `docs/UI_STYLE.md`, and ignored local `design-assets/` staging files in `.gitignore`.
 - Return input-free problem details for request validation errors instead of FastAPI's default 422 echo. *(PR #18)*
 - Accept aware-UTC sync cursors by normalizing them to naive UTC before keyset comparison, with Postgres coverage. *(PR #19)*
 - Refuse console OTP code logging outside development and test. *(PR #22)*

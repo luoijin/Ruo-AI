@@ -1,0 +1,26 @@
+Solar Icon Set — Third-Party License & Attribution Notice
+
+Component: Solar Icon Set
+Author / Creator: 480 Design (Damir Tuarshe)
+Upstream Repository: https://github.com/480-Design/Solar-Icon-Set
+Figma Community Source: https://www.figma.com/community/file/1166831539721848736
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+License URL: https://creativecommons.org/licenses/by/4.0/
+
+Verification notes (2026-12-07):
+- No separate LICENSE file was shipped inside the local asset download (`design-assets/solar-icons/`) or in the upstream `480-Design/Solar-Icon-Set` GitHub repository.
+- CC BY 4.0 (`CC-BY-4.0`, 480 Design) was confirmed via the upstream Figma Community source and Iconify `icon-sets` collection metadata (`collections.json` -> `solar`).
+- Required attribution (included in the app's "about." screen):
+  "Icons from Solar Icon Set by 480 Design, licensed under CC BY 4.0 (converted to Android vector drawables)."
+
+Converted vector drawables in `android/core/ui/src/main/res/drawable/`:
+- `ic_close.xml` (from `close_outline.svg`)
+- `ic_email.xml` (from `letter_outline.svg`)
+- `ic_menu.xml` (from `menu_outline.svg`)
+- `ic_new_chat.xml` (from `add_outline.svg`)
+- `ic_privacy.xml` (from `shield_user_outline.svg`)
+- `ic_rename.xml` (from `pen_outline.svg`)
+- `ic_search.xml` (from `minimalistic_magnifier_outline.svg`)
+- `ic_send.xml` (from `round_arrow_up_bold.svg`)
+- `ic_settings.xml` (from `settings_outline.svg`)
+- `ic_stop.xml` (from `stop_bold.svg`)

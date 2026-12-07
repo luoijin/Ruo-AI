@@ -50,18 +50,8 @@ Camera when the user taps Camera; microphone when they tap Mic; optional notific
 ## Accessibility [v1]
 48 dp minimum touch targets; content descriptions on icon buttons and attachment previews; polite live-region announcement when a reply finishes streaming; font scaling to 200% without clipping; WCAG AA contrast.
 
-## Visual direction (starting point, not locked) [v1]
-Calm, warm, academic-notebook feel for long study sessions; no neon gradients.
-| Token | Light | Dark |
-|---|---|---|
-| background | #FAF9F6 | #111315 |
-| surface | #FFFFFF | #1A1D21 |
-| surface variant | #F1EFEA | #252930 |
-| primary | #1E4D4B | #5EEAD4 |
-| accent (study hints) | #D97706 | #FBBF24 |
-| error | #B91C1C | not specified |
-
-Type: Plus Jakarta Sans (headings), Inter (body), JetBrains Mono (code, math). Check each font's license and Android bundling before committing. Motion: subtle streaming cursor, collapsible "reading your PDF" indicator, light haptic tick on record start/stop, swipe on bubbles to reply or edit.
+## Visual direction [v1]
+Superseded by the authoritative design system specification in [UI_STYLE](UI_STYLE.md) (strictly monochrome light/dark palette, drawer-based navigation with no bottom bar, Plus Jakarta Sans typography, and Solar outline iconography).
 
 ## Kotlin vs Rust
 Kotlin owns: Compose UI, CameraX, ML Kit scanner, file and photo pickers, audio record/playback, permissions, share intents, image resize and metadata strip. Rust owns: encrypted DB, outbox, SSE and reconnects, chunked uploader and hashing, client validation. The Rust callback threads are not the main thread: the wrapper hops to the main dispatcher before touching UI state ([RUST_CORE](RUST_CORE.md)).
