@@ -129,6 +129,7 @@ pub struct OutboxStatus {
     pub conversation_id: String,
     pub state: OutboxState,
     pub attempts: u32,
+    #[uniffi(default)]
     pub retry_after_sec: Option<u64>,
 }
 
