@@ -1,6 +1,7 @@
 from typing import Any
 
 from fastapi import Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 
@@ -59,4 +60,18 @@ async def app_exception_handler(request: Request, exc: AppException) -> JSONResp
         request_id=request_id,
         headers=exc.headers,
         extra=exc.extra,
+    )
+
+
+async def request_validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    # FastAPI's default 422 echoes the submitted value in each error, which leaks user input
+    # (message text, tokens, codes) into responses and any error logging. Return a stable,
+    # input-free problem-details body instead.
+    request_id = getattr(request.state, "request_id", "-")
+    return create_problem_details_response(
+        status_code=422,
+        code="VALIDATION_ERROR",
+        title="Validation Error",
+        detail="The request body or parameters are invalid.",
+        request_id=request_id,
     )

@@ -47,6 +47,25 @@ async def test_health_endpoint(client: AsyncClient):
 
 
 @pytest.mark.asyncio
+async def test_validation_error_never_echoes_submitted_input(client: AsyncClient):
+    secret_marker = f"SECRET-VALIDATION-INPUT-{uuid.uuid4().hex}"
+
+    response = await client.post(
+        "/v1/auth/email/verify",
+        json={"email": "student@example.com", "code": secret_marker},
+    )
+
+    assert response.status_code == 422
+    assert response.headers["content-type"] == "application/problem+json"
+    data = response.json()
+    assert data["code"] == "VALIDATION_ERROR"
+    assert data["request_id"]
+    assert secret_marker not in response.text
+    # FastAPI's default body includes the offending value under "input"; ours must not.
+    assert "input" not in data
+
+
+@pytest.mark.asyncio
 async def test_uninvited_user_rejected_on_google_auth(client: AsyncClient):
     resp = await client.post(
         "/v1/auth/google",
