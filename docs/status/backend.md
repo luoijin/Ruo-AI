@@ -23,8 +23,14 @@
 - Local evidence (host Windows, Python 3.14, Postgres 16.16 db `ruo_gate3_tests`, `ENVIRONMENT=test`): `22 passed, 105 warnings in 6.93s`; `ruff check .` = All checks passed; `ruff format --check .` = 28 files already formatted.
 - CI evidence (PR #12, run 45828281894): backend job 139938036265 `22 passed in 5.37s`, `All checks passed!`, `28 files already formatted`; all 4 checks green.
 
+**Progress (Round 5, non-final rows):**
+- Added a Postgres test that `GET /conversations/{id}/messages` returns non-final rows with `status` = `streaming`/`failed` and their content, and that such rows are excluded from the history sent to the model provider.
+- Local evidence (host Windows, Python 3.14, Postgres 16.16 `ruo-db`, `ENVIRONMENT=test`): `23 passed, 122 warnings in 214.72s`; `ruff check .` = All checks passed; `ruff format --check .` = 28 files already formatted.
+
 **Requests to others:**
 - Lead: edit `docs/API_CONTRACT.md` to match the Pydantic models (full mismatch list in PR #11): message responses expose `content_md`, not `content`; `MessageItem` fields and stable SSE error codes are not enumerated; replayed `done` omits `usage`; list defaults are not stated.
 - Lead/Rust/Android: document the backend-to-client error mapping `RATE_LIMIT_EXCEEDED` -> `RATE_LIMITED` (daily quota `QUOTA_EXCEEDED` stays `QUOTA_EXCEEDED`).
+- Rust: non-final message rows (`status` = `streaming` or `failed`) are returned by GET `/conversations/{id}/messages` with their status and must be refetched by sync. Never cache their `content_md` as final assistant content; a `failed` row needs regeneration. Acceptance: sync refetches/updates any row whose status is not `complete` and does not present streaming content as a completed reply.
+- Lead: document in `API_CONTRACT`/`DATA_MODEL` that message lists include non-final `status` rows, that the backend excludes non-`complete` rows from provider history, and that clients must refetch non-final rows and never cache streaming content as final.
 
 **Next step:** latency investigation (task 7) after PR #11 is reviewed.
