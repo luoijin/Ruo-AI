@@ -828,6 +828,22 @@ async def test_dev_otp_code_is_visible_in_logs(client: AsyncClient, caplog):
 
 
 @pytest.mark.asyncio
+async def test_console_otp_sender_refuses_to_log_outside_dev(monkeypatch, caplog):
+    from app.auth.email_sender import ConsoleEmailSender
+
+    monkeypatch.setattr("app.auth.email_sender.settings.ENVIRONMENT", "production")
+    otp_code = "123456"
+
+    with caplog.at_level(logging.INFO, logger="ruo"):
+        with pytest.raises(RuntimeError):
+            await ConsoleEmailSender().send_otp_email("student@example.com", otp_code)
+
+    log_text = "\n".join(record.getMessage() for record in caplog.records)
+    assert otp_code not in log_text
+    assert "[DEV EMAIL SENDER]" not in log_text
+
+
+@pytest.mark.asyncio
 async def test_gemini_key_is_sent_in_header_not_url(monkeypatch):
     provider = GeminiProvider(api_key="super-secret-key-value")
     captured: dict[str, object] = {}
