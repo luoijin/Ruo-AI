@@ -18,6 +18,7 @@ Every merged change updates this file under `[Unreleased]`.
 
 ## [Unreleased]
 ### Added
+- Day 3 Android Phase 1 polish: conversation rename and delete (drawer & History long-press/menu + destructive delete confirmation), assistant reply regenerate and user message edit & resend (`parent_message_id`), persistent offline banner, one-time Gemini free-tier privacy notice bottom sheet, and Settings Privacy & About screens (English and Filipino).
 - Day 2 multilingual NLP, language policy, and 3-step Study Mode backend + evals (`ai-service/app/nlp/`, Alembic `0003_lang_locked`, `GET`/`PATCH /v1/me`, `evals/` 24 multilingual + study non-leakage fixtures, `tests/test_nlp_and_study.py`).
 - Day 2 Android Study Mode and App language controls: top-bar Study pill, 3-step `Hint X of 3` badge and `Show full solution` action, and Settings rows for Study mode default and App language (English/Filipino) synced with `/v1/me`.
 - Monochrome `:core:ui` `RuoTheme` tokens, explicit Plus Jakarta Sans `FontFamily`, §10 shared Compose components, pure-Compose `RuoMarkdownText` renderer, 20 additional Solar outline drawables, and Ruo AI `r.` brand mark (`ic_ruo_mark.xml`) and adaptive launcher icon.

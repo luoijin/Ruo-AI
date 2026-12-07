@@ -61,6 +61,25 @@
     <string name="study_step_full_label">Buong paliwanag</string>
     <string name="show_full_solution">Ipakita ang buong solusyon</string>
     <string name="show_full_solution_prompt">Ipakita ang buong solusyon.</string>
+    <string name="cd_regenerate">Bumuo ng bagong sagot</string>
+    <string name="cd_conversation_actions">Mga aksyon sa usapan</string>
+    <string name="action_rename">Palitan ang pangalan</string>
+    <string name="action_delete">Burahin</string>
+    <string name="action_copy">Kopyahin</string>
+    <string name="action_edit_resend">I-edit at ipadala muli</string>
+    <string name="rename_dialog_title">Palitan ang pangalan</string>
+    <string name="rename_placeholder">Pamagat ng usapan</string>
+    <string name="save">I-save</string>
+    <string name="delete_chat_dialog_title">Burahin ang usapan?</string>
+    <string name="delete_chat_dialog_message">Buburahin nito ang \"%1$s\" sa iyong kasaysayan.</string>
+    <string name="offline_banner_text">Offline — nagbabasa ng naka-cache na usapan</string>
+    <string name="editing_message_banner">Ine-edit ang mensahe</string>
+    <string name="cd_cancel_edit">Kanselahin ang pag-edit</string>
+
+    <!-- Privacy & About -->
+    <string name="privacy_sheet_title">pribasidad.</string>
+    <string name="privacy_notice_body">Gumagamit ang Ruo AI ng libreng Gemini API tier. Sa ilalim ng mga tuntunin ng libreng tier ng Google, maaaring gamitin ng Google ang mga ipinadalang tanong at sagot para mapabuti ang mga produkto nito. Iwasang maglagay ng sensitibong personal na impormasyon. Naka-encrypt nang lokal ang mga naka-cache na usapan sa teleponong ito.</string>
+    <string name="privacy_sheet_accept">Naiintindihan</string>
 
     <!-- Languages -->
     <string name="lang_auto">Awtomatiko</string>
@@ -99,6 +118,14 @@
     <string name="settings_app_language">Wika ng app</string>
     <string name="response_language_title">wika ng sagot.</string>
     <string name="app_language_title">wika ng app.</string>
+    <string name="settings_section_about">TUNGKOL AT PRIBASIDAD</string>
+    <string name="settings_privacy">Pribasidad</string>
+    <string name="settings_about">Tungkol sa app</string>
+    <string name="privacy_title">pribasidad.</string>
+    <string name="about_title">tungkol.</string>
+    <string name="about_version_label">Bersyon</string>
+    <string name="about_licenses_header">MGA LISENSYANG OPEN-SOURCE</string>
+    <string name="about_licenses_body">Plus Jakarta Sans (SIL Open Font License 1.1)\nSolar Icons ng 480 Design (CC BY 4.0)\nSQLCipher (BSD-style)\nUniFFI (MPL-2.0)</string>
     <string name="settings_sign_out">Mag-sign out</string>
     <string name="theme_title">tema.</string>
     <string name="theme_automatic">Awtomatiko</string>

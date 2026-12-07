@@ -1,7 +1,14 @@
 # Phase 1 Status
 
-- **Purpose:** Single source of truth for Phase 1 gate state; Lead-only (updated by sole engineer in 4-day deadline mode). Refreshed 2026-12-08 (Day 2).
-- **Current Gate:** **Gate 4 (Compose screens + M1–M4 deadline build)** — Day 1 merged (`c8a0df7`); Day 2 (`feat/day2-nlp-language-study`) ready for verification.
+- **Purpose:** Single source of truth for Phase 1 gate state; Lead-only (updated by sole engineer in 4-day deadline mode). Refreshed 2026-12-08 (Day 3).
+- **Current Gate:** **Gate 4 (Compose screens + M1–M4 deadline build)** — Day 2 merged (`71720ab`); Day 3 (`feat/day3-history-actions-privacy-offline`) ready for verification.
+
+## Day 3 snapshot (2026-12-08)
+- **Android Day 3 (`feat/day3-history-actions-privacy-offline`):**
+  - Conversation rename & delete in drawer and `HistoryScreen` (`combinedClickable` + menu + Rename dialog + destructive Delete confirmation).
+  - Message actions: assistant `Regenerate` and user `Copy` / `Edit & resend` (`parent_message_id`) with editing banner.
+  - Persistent monochrome `OfflineBanner` driven by `RuoSessionCoordinator.isOffline` (no new permissions).
+  - One-time Gemini free-tier privacy notice `RuoBottomSheet` (`SessionPreferences.privacyNoticeAccepted`) and Settings `Privacy` & `About` sub-screens (English + Filipino).
 
 ## Day 2 snapshot (2026-12-08)
 - **Backend NLP & Study Mode (`feat/day2-nlp-language-study`):**

@@ -21,11 +21,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.luoijin.ruo.R
+import io.luoijin.ruo.core.ui.components.RuoCard
 import io.luoijin.ruo.core.ui.components.RuoCheckRow
 import io.luoijin.ruo.core.ui.components.RuoConfirmDialog
 import io.luoijin.ruo.core.ui.components.RuoGroupedDivider
@@ -46,6 +48,8 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onOpenTheme: () -> Unit,
     onOpenAppLanguage: () -> Unit,
+    onOpenPrivacy: () -> Unit,
+    onOpenAbout: () -> Unit,
     onSignedOut: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -123,6 +127,22 @@ fun SettingsScreen(
                 value = stringResource(state.uiLang.labelRes),
                 leadingIcon = RuoIcons.Language,
                 onClick = onOpenAppLanguage,
+            )
+        }
+
+        Spacer(modifier = Modifier.height(RuoTheme.spacing.sectionGap))
+        RuoSectionHeader(title = stringResource(R.string.settings_section_about))
+        Spacer(modifier = Modifier.height(6.dp))
+        RuoGroupedList {
+            RuoListRow(
+                title = stringResource(R.string.settings_privacy),
+                leadingIcon = RuoIcons.Privacy,
+                onClick = onOpenPrivacy,
+            )
+            RuoGroupedDivider()
+            RuoListRow(
+                title = stringResource(R.string.settings_about),
+                onClick = onOpenAbout,
             )
         }
 
@@ -281,5 +301,94 @@ fun UiLanguageSettingsScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+fun PrivacySettingsScreen(onBack: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(RuoTheme.colors.canvas)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = RuoTheme.spacing.screenPadding),
+    ) {
+        Spacer(modifier = Modifier.height(10.dp))
+        RuoRoundIconButton(
+            iconRes = RuoIcons.Back,
+            contentDescription = stringResource(R.string.cd_back),
+            onClick = onBack,
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+        Text(
+            text = stringResource(R.string.privacy_title),
+            style = RuoTheme.typography.screenTitle,
+            color = RuoTheme.colors.ink,
+        )
+        Spacer(modifier = Modifier.height(RuoTheme.spacing.sectionGap))
+
+        RuoCard {
+            Text(
+                text = stringResource(R.string.privacy_notice_body),
+                style = RuoTheme.typography.bodyLarge,
+                color = RuoTheme.colors.ink,
+            )
+        }
+        Spacer(modifier = Modifier.height(24.dp))
+    }
+}
+
+@Composable
+fun AboutSettingsScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val versionName = runCatching {
+        context.packageManager.getPackageInfo(context.packageName, 0)?.versionName
+    }.getOrNull().orEmpty().ifBlank { "1.0" }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(RuoTheme.colors.canvas)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = RuoTheme.spacing.screenPadding),
+    ) {
+        Spacer(modifier = Modifier.height(10.dp))
+        RuoRoundIconButton(
+            iconRes = RuoIcons.Back,
+            contentDescription = stringResource(R.string.cd_back),
+            onClick = onBack,
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+        Text(
+            text = stringResource(R.string.about_title),
+            style = RuoTheme.typography.screenTitle,
+            color = RuoTheme.colors.ink,
+        )
+        Spacer(modifier = Modifier.height(RuoTheme.spacing.sectionGap))
+
+        RuoGroupedList {
+            RuoListRow(
+                title = stringResource(R.string.about_version_label),
+                value = versionName,
+                showChevron = false,
+                onClick = {},
+            )
+        }
+
+        Spacer(modifier = Modifier.height(RuoTheme.spacing.sectionGap))
+        RuoSectionHeader(title = stringResource(R.string.about_licenses_header))
+        Spacer(modifier = Modifier.height(6.dp))
+        RuoCard {
+            Text(
+                text = stringResource(R.string.about_licenses_body),
+                style = RuoTheme.typography.body,
+                color = RuoTheme.colors.inkSoft,
+            )
+        }
+        Spacer(modifier = Modifier.height(24.dp))
     }
 }
