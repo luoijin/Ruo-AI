@@ -19,6 +19,7 @@ enum class CoreFailureCode {
     UNAUTHENTICATED,
     QUOTA_EXCEEDED,
     RATE_LIMITED,
+    STREAM_BUSY,
     NETWORK,
     CANCELLED,
     VALIDATION,
@@ -301,6 +302,7 @@ internal fun Throwable.toSafeCoreError(): SafeCoreError = when (this) {
     is CoreException.Unauthenticated -> safe(CoreFailureCode.UNAUTHENTICATED)
     is CoreException.QuotaExceeded -> safe(CoreFailureCode.QUOTA_EXCEEDED, false, retryAfterSec)
     is CoreException.RateLimited -> safe(CoreFailureCode.RATE_LIMITED, true, retryAfterSec)
+    is CoreException.StreamBusy -> safe(CoreFailureCode.STREAM_BUSY, true, retryAfterSec)
     is CoreException.Network -> safe(CoreFailureCode.NETWORK, retryable, retryAfterSec)
     is CoreException.Cancelled -> safe(CoreFailureCode.CANCELLED)
     is CoreException.Validation -> safe(CoreFailureCode.VALIDATION)
@@ -312,7 +314,6 @@ internal fun Throwable.toSafeCoreError(): SafeCoreError = when (this) {
     is CoreException.DatabaseCorrupt -> safe(CoreFailureCode.DATABASE_CORRUPT)
     is CoreException.SchemaTooNew -> safe(CoreFailureCode.SCHEMA_TOO_NEW)
     is CoreException.Internal -> safe(CoreFailureCode.INTERNAL, retryable, retryAfterSec)
-    // shortcut: unmapped future CoreException (e.g. STREAM_BUSY) -> non-retryable INTERNAL to avoid retry storms; add explicit mapping when variant lands
     is CoreException -> SafeCoreError(CoreFailureCode.INTERNAL, retryable = false, retryAfterSec = null)
     else -> SafeCoreError(CoreFailureCode.INTERNAL, retryable = false, retryAfterSec = null)
 }

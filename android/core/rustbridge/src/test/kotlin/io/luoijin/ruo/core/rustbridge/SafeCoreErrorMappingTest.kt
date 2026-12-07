@@ -14,4 +14,13 @@ class SafeCoreErrorMappingTest {
         assertFalse(mapped.retryable)
         assertNull(mapped.retryAfterSec)
     }
+
+    @Test
+    fun streamBusyKeepsRetryableStreamBusyMapping() {
+        val mapped = CoreException.StreamBusy("in progress", 3uL).toSafeCoreError()
+
+        assertEquals(CoreFailureCode.STREAM_BUSY, mapped.code)
+        assertEquals(true, mapped.retryable)
+        assertEquals(3L, mapped.retryAfterSec)
+    }
 }

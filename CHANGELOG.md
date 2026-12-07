@@ -39,6 +39,7 @@ Every merged change updates this file under `[Unreleased]`.
 - Added the Gate 4A launcher, localized Compose placeholder routes, design-token theme, and Hilt application setup without auth or chat functionality.
 - Added stable debug-only signing from local properties or environment; CI confines the key to the Android build step, verifies APK fingerprints, deletes its temporary copy, and skips APK uploads when secrets are unavailable.
 - Added Reviewer role (independent code/PR review): roles table row, merge rule, review protocol, worktree list and session-start check in `docs/MULTI_AGENT.md`; new `docs/status/reviewer.md`; no PR merges without an APPROVE verdict for its head commit. Recorded in `docs/PHASE-1-STATUS.md`.
+- Rust Core: new `StreamBusy` CoreError variant (stable code `STREAM_BUSY`), retryable, carrying `retry_after_sec`; returned when a conversation's original stream is still in progress and the retry budget is exhausted.
 
 ### Changed
 - Removed unverified default model name from `GEMINI_FALLBACK_MODEL` (remains unconfigured until verified).
@@ -56,6 +57,7 @@ Every merged change updates this file under `[Unreleased]`.
 - Added the Gate 4 stable CI debug-signing-key plan, including repository-secret names, OAuth SHA-1 registration, and trusted-workflow handling. No signing key or workflow secret is committed.
 - Added HTTP 401 error-mapping coverage, listener teardown policy, backup-rule parsing and configured offline-cache boundary tests; tracked UI, compatibility, offline-edit, API 26, and low-RAM acceptance gaps in their phase docs.
 - Pinned Compose BOM 2026.06.01 and Navigation Compose 2.9.8 to keep Gate 4A compatible with the installed API 36 SDK.
+- Rust Core: `STREAM_IN_PROGRESS` now maps to retryable `STREAM_BUSY` (bounded wait honoring `retry_after_sec`) instead of `CONFLICT`; `CONFLICT` is reserved for `CONFLICT`/`CONVERSATION_ID_CONFLICT`/`IDEMPOTENCY_CONFLICT`. This supersedes Round 2 #14's `STREAM_IN_PROGRESS`->`CONFLICT` mapping; `docs/API_CONTRACT.md` alignment requested from the Lead.
 
 ### Fixed
 - Fixed the Android CI debug APK signer check to compare against the certificate for the configured key alias instead of the first certificate in the keystore, which could block stable debug APK publication for Gate 4A device validation.
