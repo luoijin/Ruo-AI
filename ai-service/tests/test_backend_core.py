@@ -1141,3 +1141,84 @@ async def test_concurrent_duplicate_first_sends_create_one_pair_and_charge_once(
         )
         assert usage is not None
         assert usage.request_count == 1
+
+
+class _HistoryRecordingProvider(FakeProvider):
+    """Records every history it is handed so tests can assert non-final rows are excluded."""
+
+    def __init__(self) -> None:
+        super().__init__(delay_sec=0)
+        self.histories: list[list[str]] = []
+
+    async def stream_chat(self, request: ChatRequest):
+        self.histories.append([message["content"] for message in request.messages])
+        async for chunk in super().stream_chat(request):
+            yield chunk
+
+
+@pytest.mark.asyncio
+async def test_non_final_rows_expose_status_and_stay_out_of_provider_history(client: AsyncClient, monkeypatch):
+    provider = _HistoryRecordingProvider()
+    monkeypatch.setattr("app.conversations.service.get_model_provider", lambda: provider)
+
+    user_id = f"nonfinal_{uuid.uuid4().hex[:8]}"
+    async with async_session_maker() as session:
+        session.add(User(id=user_id, email=f"{user_id}@example.com"))
+        await session.commit()
+
+    token, _ = create_access_token(user_id)
+    headers = {"Authorization": f"Bearer {token}"}
+    conversation_id = str(uuid.uuid4())
+    await client.post("/v1/conversations", headers=headers, json={"conversation_id": conversation_id})
+
+    first = await client.post(
+        f"/v1/conversations/{conversation_id}/messages",
+        headers=headers,
+        json={"client_msg_id": f"nonfinal-first-{uuid.uuid4().hex}", "content": "First question"},
+    )
+    first_meta = next(data for event, data in _sse_events(first.text) if event == "meta")
+
+    streaming_partial = f"NONFINAL-STREAMING-{uuid.uuid4().hex}"
+    failed_partial = f"NONFINAL-FAILED-{uuid.uuid4().hex}"
+    streaming_client_id = f"asst_crashed-{uuid.uuid4().hex}"
+    failed_client_id = f"asst_failed-{uuid.uuid4().hex}"
+    async with async_session_maker() as session:
+        session.add_all(
+            [
+                Message(
+                    conversation_id=conversation_id,
+                    client_msg_id=streaming_client_id,
+                    parent_message_id=first_meta["user_message_id"],
+                    role="assistant",
+                    content_md=streaming_partial,
+                    status="streaming",
+                ),
+                Message(
+                    conversation_id=conversation_id,
+                    client_msg_id=failed_client_id,
+                    parent_message_id=first_meta["user_message_id"],
+                    role="assistant",
+                    content_md=failed_partial,
+                    status="failed",
+                ),
+            ]
+        )
+        await session.commit()
+
+    listed = (await client.get(f"/v1/conversations/{conversation_id}/messages", headers=headers)).json()
+    by_client_id = {row["client_msg_id"]: row for row in listed}
+    assert by_client_id[streaming_client_id]["status"] == "streaming"
+    assert by_client_id[streaming_client_id]["content_md"] == streaming_partial
+    assert by_client_id[failed_client_id]["status"] == "failed"
+    assert by_client_id[failed_client_id]["content_md"] == failed_partial
+
+    second = await client.post(
+        f"/v1/conversations/{conversation_id}/messages",
+        headers=headers,
+        json={"client_msg_id": f"nonfinal-second-{uuid.uuid4().hex}", "content": "Second question"},
+    )
+    assert "event: done" in second.text
+    assert provider.histories
+    history_contents = provider.histories[-1]
+    assert all(streaming_partial not in content for content in history_contents)
+    assert all(failed_partial not in content for content in history_contents)
