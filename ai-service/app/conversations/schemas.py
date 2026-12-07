@@ -1,7 +1,7 @@
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_serializer, field_validator
 
 from app.nlp.language import normalize_language_code
 
@@ -34,6 +34,13 @@ class ConversationUpdate(BaseModel):
         return normalize_language_code(value) if value is not None else None
 
 
+def _serialize_utc_datetime(value: datetime | None) -> str | None:
+    if value is None:
+        return None
+    aware = value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+    return aware.isoformat().replace("+00:00", "Z")
+
+
 class ConversationResponse(BaseModel):
     id: str
     title: str
@@ -42,6 +49,10 @@ class ConversationResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     deleted_at: datetime | None = None
+
+    @field_serializer("created_at", "updated_at", "deleted_at")
+    def serialize_datetimes(self, value: datetime | None) -> str | None:
+        return _serialize_utc_datetime(value)
 
 
 class MessageItem(BaseModel):
@@ -57,6 +68,10 @@ class MessageItem(BaseModel):
     model_used: str | None = None
     status: str
     created_at: datetime
+
+    @field_serializer("created_at")
+    def serialize_created_at(self, value: datetime) -> str | None:
+        return _serialize_utc_datetime(value)
 
 
 class SendMessageRequest(BaseModel):

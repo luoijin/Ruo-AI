@@ -2,7 +2,6 @@ package io.luoijin.ruo.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.luoijin.ruo.data.AiLanguageOption
 import io.luoijin.ruo.data.RuoSessionCoordinator
 import io.luoijin.ruo.data.SessionPreferences
 import io.luoijin.ruo.data.ThemeMode
@@ -18,7 +17,6 @@ import kotlinx.coroutines.launch
 
 data class SettingsUiState(
     val themeMode: ThemeMode = ThemeMode.AUTOMATIC,
-    val preferredAiLang: AiLanguageOption = AiLanguageOption.AUTO,
     val uiLang: UiLanguageOption = UiLanguageOption.EN,
     val studyModeDefault: Boolean = false,
     val userEmail: String? = null,
@@ -36,7 +34,6 @@ class SettingsViewModel(
     private val _uiState = MutableStateFlow(
         SettingsUiState(
             themeMode = sessionPreferences.themeMode.value,
-            preferredAiLang = sessionPreferences.preferredAiLang.value,
             uiLang = sessionPreferences.uiLang.value,
             studyModeDefault = sessionPreferences.studyModeDefault.value,
             userEmail = sessionPreferences.userEmail.value,
@@ -51,11 +48,6 @@ class SettingsViewModel(
         viewModelScope.launch {
             sessionPreferences.themeMode.collect { mode ->
                 _uiState.update { it.copy(themeMode = mode) }
-            }
-        }
-        viewModelScope.launch {
-            sessionPreferences.preferredAiLang.collect { lang ->
-                _uiState.update { it.copy(preferredAiLang = lang) }
             }
         }
         viewModelScope.launch {
@@ -80,13 +72,6 @@ class SettingsViewModel(
 
     fun selectTheme(mode: ThemeMode) {
         sessionPreferences.setThemeMode(mode)
-    }
-
-    fun selectPreferredAiLang(option: AiLanguageOption) {
-        sessionPreferences.setPreferredAiLang(option)
-        viewModelScope.launch {
-            sessionCoordinator.updateProfilePreferences(preferredAiLang = option.code)
-        }
     }
 
     fun selectUiLang(option: UiLanguageOption) {

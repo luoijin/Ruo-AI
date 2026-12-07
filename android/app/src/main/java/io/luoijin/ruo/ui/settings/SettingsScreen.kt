@@ -37,7 +37,6 @@ import io.luoijin.ruo.core.ui.components.RuoRoundIconButton
 import io.luoijin.ruo.core.ui.components.RuoSectionHeader
 import io.luoijin.ruo.core.ui.components.RuoToggle
 import io.luoijin.ruo.core.ui.theme.RuoTheme
-import io.luoijin.ruo.data.AiLanguageOption
 import io.luoijin.ruo.data.ThemeMode
 import io.luoijin.ruo.data.UiLanguageOption
 
@@ -46,7 +45,6 @@ fun SettingsScreen(
     viewModel: SettingsViewModel,
     onBack: () -> Unit,
     onOpenTheme: () -> Unit,
-    onOpenResponseLanguage: () -> Unit,
     onOpenAppLanguage: () -> Unit,
     onSignedOut: () -> Unit,
 ) {
@@ -115,13 +113,6 @@ fun SettingsScreen(
         RuoSectionHeader(title = stringResource(R.string.settings_section_study_language))
         Spacer(modifier = Modifier.height(6.dp))
         RuoGroupedList {
-            RuoListRow(
-                title = stringResource(R.string.settings_response_language),
-                value = stringResource(state.preferredAiLang.labelRes),
-                leadingIcon = RuoIcons.Language,
-                onClick = onOpenResponseLanguage,
-            )
-            RuoGroupedDivider()
             StudyModeDefaultRow(
                 checked = state.studyModeDefault,
                 onCheckedChange = viewModel::setStudyModeDefault,
@@ -245,53 +236,6 @@ private fun StudyModeDefaultRow(
             onCheckedChange = onCheckedChange,
             contentDescription = stringResource(R.string.settings_study_mode_default),
         )
-    }
-}
-
-@Composable
-fun ResponseLanguageSettingsScreen(
-    viewModel: SettingsViewModel,
-    onBack: () -> Unit,
-) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val options = AiLanguageOption.entries
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(RuoTheme.colors.canvas)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = RuoTheme.spacing.screenPadding),
-    ) {
-        Spacer(modifier = Modifier.height(10.dp))
-        RuoRoundIconButton(
-            iconRes = RuoIcons.Back,
-            contentDescription = stringResource(R.string.cd_back),
-            onClick = onBack,
-        )
-        Spacer(modifier = Modifier.height(14.dp))
-        Text(
-            text = stringResource(R.string.response_language_title),
-            style = RuoTheme.typography.screenTitle,
-            color = RuoTheme.colors.ink,
-        )
-        Spacer(modifier = Modifier.height(RuoTheme.spacing.sectionGap))
-
-        RuoGroupedList {
-            options.forEachIndexed { index, option ->
-                if (index > 0) {
-                    RuoGroupedDivider()
-                }
-                RuoCheckRow(
-                    title = stringResource(option.labelRes),
-                    selected = state.preferredAiLang == option,
-                    onClick = { viewModel.selectPreferredAiLang(option) },
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(24.dp))
     }
 }
 

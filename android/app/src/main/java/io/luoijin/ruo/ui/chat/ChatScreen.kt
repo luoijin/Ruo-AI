@@ -67,12 +67,8 @@ import io.luoijin.ruo.R
 import io.luoijin.ruo.core.rustbridge.ConversationSummary
 import io.luoijin.ruo.core.rustbridge.LocalMessageStatus
 import io.luoijin.ruo.core.rustbridge.MessageRole
-import io.luoijin.ruo.core.ui.components.RuoBottomSheet
-import io.luoijin.ruo.core.ui.components.RuoCheckRow
 import io.luoijin.ruo.core.ui.components.RuoChip
 import io.luoijin.ruo.core.ui.components.RuoEmptyState
-import io.luoijin.ruo.core.ui.components.RuoGroupedDivider
-import io.luoijin.ruo.core.ui.components.RuoGroupedList
 import io.luoijin.ruo.core.ui.components.RuoIcon
 import io.luoijin.ruo.core.ui.components.RuoIcons
 import io.luoijin.ruo.core.ui.components.RuoMarkdownText
@@ -85,7 +81,6 @@ import io.luoijin.ruo.core.ui.components.RuoSnackbar
 import io.luoijin.ruo.core.ui.components.RuoTypingDots
 import io.luoijin.ruo.core.ui.theme.RuoTheme
 import io.luoijin.ruo.core.ui.theme.ruoElevatedSurface
-import io.luoijin.ruo.data.AiLanguageOption
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -105,7 +100,6 @@ fun ChatScreen(
     val clipboard = remember(context) { context.getSystemService(ClipboardManager::class.java) }
     var snackbarRes by remember { mutableStateOf<Int?>(null) }
     var showDrawerSearch by remember { mutableStateOf(false) }
-    var showLanguageSheet by remember { mutableStateOf(false) }
     val solvePromptText = stringResource(R.string.show_full_solution_prompt)
 
     LaunchedEffect(initialConversationId) {
@@ -189,30 +183,6 @@ fun ChatScreen(
                     onToggleStudyMode = { viewModel.onIntent(ChatIntent.ToggleStudyMode) },
                     onNewChat = { viewModel.onIntent(ChatIntent.NewChat) },
                 )
-
-                val displayLangOption = remember(state.activeLanguageCode, state.detectedLanguageCode) {
-                    val effectiveCode = if (state.activeLanguageCode == AiLanguageOption.AUTO.code &&
-                        state.detectedLanguageCode != null
-                    ) {
-                        state.detectedLanguageCode
-                    } else {
-                        state.activeLanguageCode
-                    }
-                    AiLanguageOption.fromCode(effectiveCode)
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    RuoChip(
-                        label = stringResource(displayLangOption.labelRes),
-                        selected = false,
-                        leadingIcon = RuoIcons.Language,
-                        onClick = { showLanguageSheet = true },
-                    )
-                }
 
                 Box(
                     modifier = Modifier
@@ -318,40 +288,6 @@ fun ChatScreen(
                                 onSend = { viewModel.onIntent(ChatIntent.SendMessage) },
                                 onStop = { viewModel.onIntent(ChatIntent.StopStreaming) },
                             )
-                        }
-                    }
-                }
-            }
-            if (showLanguageSheet) {
-                val selectedOption = AiLanguageOption.fromCode(state.activeLanguageCode)
-                RuoBottomSheet(onDismissRequest = { showLanguageSheet = false }) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(horizontal = RuoTheme.spacing.screenPadding)
-                            .padding(bottom = 24.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.language_sheet_title),
-                            style = RuoTheme.typography.sectionTitle,
-                            color = RuoTheme.colors.ink,
-                            modifier = Modifier.padding(bottom = 12.dp),
-                        )
-                        RuoGroupedList {
-                            AiLanguageOption.entries.forEachIndexed { index, option ->
-                                if (index > 0) {
-                                    RuoGroupedDivider()
-                                }
-                                RuoCheckRow(
-                                    title = stringResource(option.labelRes),
-                                    selected = selectedOption == option,
-                                    onClick = {
-                                        viewModel.onIntent(ChatIntent.SelectConversationLanguage(option.code))
-                                        showLanguageSheet = false
-                                    },
-                                )
-                            }
                         }
                     }
                 }

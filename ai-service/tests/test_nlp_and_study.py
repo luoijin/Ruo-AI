@@ -211,6 +211,8 @@ async def test_chat_language_auto_lock_and_study_ladder(client: AsyncClient, mon
     )
     assert create_resp.status_code == 200
     assert create_resp.json()["active_language"] == "auto"
+    assert create_resp.json()["created_at"].endswith("Z")
+    assert create_resp.json()["updated_at"].endswith("Z")
 
     # Turn 1: Taglish + study_mode=True -> step 1, reply_language=taglish
     r1 = await client.post(

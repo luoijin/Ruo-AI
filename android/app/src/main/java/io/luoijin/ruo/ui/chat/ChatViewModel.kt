@@ -1,5 +1,6 @@
 package io.luoijin.ruo.ui.chat
 
+import android.util.Log
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -13,7 +14,6 @@ import io.luoijin.ruo.core.rustbridge.MessageRole
 import io.luoijin.ruo.core.rustbridge.OutboundRequest
 import io.luoijin.ruo.core.rustbridge.SafeCoreError
 import io.luoijin.ruo.core.rustbridge.StreamEvent
-import io.luoijin.ruo.data.AiLanguageOption
 import io.luoijin.ruo.data.RuoSessionCoordinator
 import io.luoijin.ruo.data.SessionPreferences
 import kotlinx.coroutines.Job
@@ -35,7 +35,6 @@ data class ChatMessageUi(
     val role: MessageRole,
     val contentMd: String,
     val status: LocalMessageStatus,
-    val detectedLanguage: String? = null,
     val studyStep: Int? = null,
     val isWaiting: Boolean = false,
     val isStreaming: Boolean = false,
@@ -53,8 +52,6 @@ data class ChatUiState(
     val drawerSearchQuery: String = "",
     val isStreaming: Boolean = false,
     val studyModeEnabled: Boolean = false,
-    val activeLanguageCode: String = AiLanguageOption.AUTO.code,
-    val detectedLanguageCode: String? = null,
     val userEmail: String? = null,
 )
 
@@ -68,7 +65,6 @@ sealed interface ChatIntent {
     data class RetryMessage(val clientMsgId: String) : ChatIntent
     data object RefreshConversations : ChatIntent
     data object ToggleStudyMode : ChatIntent
-    data class SelectConversationLanguage(val languageCode: String) : ChatIntent
     data class RequestFullSolution(val promptText: String) : ChatIntent
 }
 
@@ -85,7 +81,6 @@ class ChatViewModel(
     private val _uiState = MutableStateFlow(
         ChatUiState(
             studyModeEnabled = sessionPreferences.studyModeDefault.value,
-            activeLanguageCode = sessionPreferences.preferredAiLang.value.code,
             userEmail = sessionPreferences.userEmail.value,
         ),
     )
@@ -102,17 +97,6 @@ class ChatViewModel(
         viewModelScope.launch {
             sessionPreferences.userEmail.collect { email ->
                 _uiState.update { it.copy(userEmail = email) }
-            }
-        }
-        viewModelScope.launch {
-            sessionPreferences.preferredAiLang.collect { pref ->
-                _uiState.update { state ->
-                    if (state.conversationId == null) {
-                        state.copy(activeLanguageCode = pref.code)
-                    } else {
-                        state
-                    }
-                }
             }
         }
         viewModelScope.launch {
@@ -146,7 +130,6 @@ class ChatViewModel(
             is ChatIntent.RetryMessage -> retryMessage(intent.clientMsgId)
             ChatIntent.RefreshConversations -> viewModelScope.launch { refreshConversations(syncFirst = true) }
             ChatIntent.ToggleStudyMode -> toggleStudyMode()
-            is ChatIntent.SelectConversationLanguage -> selectConversationLanguage(intent.languageCode)
             is ChatIntent.RequestFullSolution -> requestFullSolution(intent.promptText)
         }
     }
@@ -161,8 +144,6 @@ class ChatViewModel(
                 composerText = "",
                 isStreaming = false,
                 studyModeEnabled = sessionPreferences.studyModeDefault.value,
-                activeLanguageCode = sessionPreferences.preferredAiLang.value.code,
-                detectedLanguageCode = null,
             )
         }
     }
@@ -194,8 +175,6 @@ class ChatViewModel(
                     composerText = draft,
                     isStreaming = false,
                     studyModeEnabled = selected?.studyModeDefault ?: sessionPreferences.studyModeDefault.value,
-                    activeLanguageCode = selected?.activeLanguage ?: sessionPreferences.preferredAiLang.value.code,
-                    detectedLanguageCode = null,
                 )
             }
         }
@@ -212,28 +191,6 @@ class ChatViewModel(
                     title = null,
                     activeLanguage = null,
                     studyModeDefault = next,
-                )
-            }
-            refreshConversations(syncFirst = false)
-        }
-    }
-
-    private fun selectConversationLanguage(languageCode: String) {
-        val normalized = AiLanguageOption.fromCode(languageCode).code
-        _uiState.update {
-            it.copy(
-                activeLanguageCode = normalized,
-                detectedLanguageCode = if (normalized == AiLanguageOption.AUTO.code) null else normalized,
-            )
-        }
-        val convId = _uiState.value.conversationId ?: return
-        viewModelScope.launch {
-            sessionCoordinator.runWithSessionRetry { client ->
-                client.updateConversation(
-                    conversationId = convId,
-                    title = null,
-                    activeLanguage = normalized,
-                    studyModeDefault = null,
                 )
             }
             refreshConversations(syncFirst = false)
@@ -284,7 +241,6 @@ class ChatViewModel(
         val existingConvId = currentState.conversationId
         val convId = existingConvId ?: UUID.randomUUID().toString()
         val title = if (existingConvId == null) deriveTitle(text) else currentState.conversationTitle
-        val initialLanguage = currentState.activeLanguageCode
 
         _uiState.update { state ->
             val userItem = ChatMessageUi(
@@ -322,7 +278,7 @@ class ChatViewModel(
                     client.createConversation(
                         conversationId = convId,
                         title = title ?: deriveTitle(text),
-                        activeLanguage = initialLanguage,
+                        activeLanguage = "auto",
                         studyModeDefault = studyMode,
                     )
                 }
@@ -443,19 +399,14 @@ class ChatViewModel(
                         is StreamEvent.Meta -> {
                             isReplayStream = event.value.replayed
                             firstReplayDeltaPending = isReplayStream
-                            val metaLang = event.value.detectedLanguage
                             val metaStep = event.value.studyStep
                             _uiState.update { state ->
                                 state.copy(
-                                    detectedLanguageCode = metaLang ?: state.detectedLanguageCode,
                                     messages = state.messages.map { msg ->
                                         if (msg.clientMsgId == request.clientMsgId &&
                                             msg.role == MessageRole.ASSISTANT
                                         ) {
-                                            msg.copy(
-                                                detectedLanguage = metaLang,
-                                                studyStep = metaStep,
-                                            )
+                                            msg.copy(studyStep = metaStep)
                                         } else {
                                             msg
                                         }
@@ -556,6 +507,7 @@ class ChatViewModel(
     }
 
     private fun markAssistantError(clientMsgId: String, error: SafeCoreError) {
+        Log.w("RuoChat", "Assistant stream error: code=${error.code} retryable=${error.retryable} retryAfter=${error.retryAfterSec}")
         val errRes = mapCoreError(error.code, error.retryAfterSec)
         val canRetry = error.retryable || error.code in setOf(
             CoreFailureCode.NETWORK,

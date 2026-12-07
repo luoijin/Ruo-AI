@@ -9,7 +9,7 @@
   - Migration `0003_lang_locked` (`conversations.language_locked`), `GET /v1/me` and `PATCH /v1/me` (`ui_lang`, `preferred_ai_lang`), `meta` payload enriched with `user_language` and `active_language`.
   - Tests & evals: `tests/test_nlp_and_study.py` + `evals/prompts.json` (24 multilingual/study cases) + `evals/test_evals.py` (automated step 1–2 non-leakage checks).
 - **Android Day 2 (`feat/day2-nlp-language-study`):**
-  - `LanguageOptions`, `SessionPreferences` (`preferredAiLang`, `uiLang`, `studyModeDefault`), `AuthApiClient` (`GET`/`PATCH /v1/me`), `RuoSessionCoordinator` profile sync + 401 refresh retry, `MainActivity` localized `Configuration` context (`en`/`fil`), `ChatScreen`/`ChatViewModel` Study pill + language chip/bottom sheet + `Hint X of 3` badge + `Show full solution`, and `SettingsScreen` (`Response language`, `Study mode default`, `App language`).
+  - `LanguageOptions`, `SessionPreferences` (`uiLang`, `studyModeDefault`), `AuthApiClient` (`GET`/`PATCH /v1/me`), `RuoSessionCoordinator` profile sync + 401 refresh retry, `MainActivity` localized `Configuration` context (`en`/`fil`), `ChatScreen`/`ChatViewModel` Study pill + `Hint X of 3` badge + `Show full solution`, and `SettingsScreen` (`Study mode default`, `App language`).
 
 ## Day 1 snapshot (2026-12-07)
 - **Backend latency & keep-alive (PR #30 merged `6bab322`, CI `47844137366` 4/4 green):** `gemini-3.5-flash-lite` primary + `gemini-3.5-flash` (`MINIMAL` thinking) fallback + SSE `status` keep-alive (`SSE_KEEPALIVE_INTERVAL_SECONDS=15`). Local `ruo-backend` running live Gemini (`first_delta=0.95s` in end-to-end SSE smoke); `pytest -q` **32 passed** (`ruo_test`).
