@@ -18,6 +18,10 @@ Every merged change updates this file under `[Unreleased]`.
 
 ## [Unreleased]
 ### Added
+- **Deadline integration PR #26:** merged PRs #17-#25 + `agent/rust/gate3a-pr4-retry` in required order; conflict/status + CHANGELOG union; explicit Android `STREAM_BUSY`; invalid-cursor fix; contract corrections; `docs/PHASE-1-STATUS.md`, `docs/MULTI_AGENT.md`, `docs/RESUME.md`, `AGENTS.md`, `docs/API_CONTRACT.md` updates. No new feature; Gate 4A not approved.
+- Add Postgres coverage for `parent_message_id` on fresh sends, replay and regenerate. *(PR #20)*
+- Add Postgres coverage that non-final message rows expose `status` for refetch and are excluded from provider history. *(PR #21)*
+- Add an SSE status keep-alive proposal (15 s configurable default; 0 disables; `SSE_KEEPALIVE_INTERVAL_SECONDS`; proxy best-effort); no implementation until owner approves contract change. *(PR #23)*
 - Docs (Round 4): Lead-merge policy + "Merge queue" table in `docs/PHASE-1-STATUS.md`; corrected record (Gradle wrapper download actually occurred, Rust ran Gradle 9.6 and touched `android/app`, retrospective verdicts reclassified non-gating); ponytail per-user mode note. PR #13 merged after a corrected verdict naming current head `1814360`.
 - Docs (Round 2): `docs/PHASE-1-STATUS.md` rebuilt from reality (origin/main sha, merged-PR + REVIEW VERDICT audit, CI run ids, per-gate status, corrected `7d37f43`/`2cdae61`/`ac7a8ad` forensics, verified Gemini `x-goog-api-key` + Gradle 9.5.0 + Target SDK 36 with sources, owner decision sheet); process-break + adopted merge rule + recorded owner decisions 2026-12-03 + CI diagnosis; `docs/MULTI_AGENT.md` "Plugins and tools"; `docs/API_CONTRACT.md` reconciles PR #12's 6 mismatches + `RATE_LIMIT_EXCEEDED`->`RATE_LIMITED` mapping.
 - Backend foundation in `ai-service`: FastAPI modular monolith with health check, problem-details error handler, structured logging, and configuration via environment variables.
@@ -42,6 +46,12 @@ Every merged change updates this file under `[Unreleased]`.
 - Rust Core: new `StreamBusy` CoreError variant (stable code `STREAM_BUSY`), retryable, carrying `retry_after_sec`; returned when a conversation's original stream is still in progress and the retry budget is exhausted.
 
 ### Changed
+- Return input-free problem details for request validation errors instead of FastAPI's default 422 echo. *(PR #18)*
+- Accept aware-UTC sync cursors by normalizing them to naive UTC before keyset comparison, with Postgres coverage. *(PR #19)*
+- Refuse console OTP code logging outside development and test. *(PR #22)*
+- Android bridge maps unknown future `CoreException`/throwable to non-retryable `INTERNAL`; explicit known mappings retained; `STREAM_BUSY` retryable; adds rustbridge test + CI test step. *(PR #24 + integration)*
+- Record Round 5-6 findings, `STREAM_BUSY`, Gate 4A checklist, process policy, and merge order. *(PR #25)*
+- Request-validation 422s are problem+json `VALIDATION_ERROR`; invalid + out-of-range + mispaired cursors return 4xx `INVALID_CURSOR`, never 500.
 - Docs (Round 6): accepted Backend's six-PR batch (#18-#23; no new Backend PR until at least three merged); recorded merge order #18→#23, rebase guidance, #23 contract gate, Reviewer verdict reconciliation, invalid verdict sha findings, Android PR #24 CI test-step policy, PR #17 verdict status, and Gate 4A printed CI SHA-1 `ac504953ca79d0824cb816985514d090be25ec38` + matching keystore/OAuth checks; Gate 4A remains not approved.
 - Docs (Round 5): recorded Gate 3B physical-device evidence, process findings, merged-PR verdict audit and Gate 4A owner checklist; clarified `STREAM_IN_PROGRESS` -> `STREAM_BUSY`, not `CONFLICT`, in `docs/API_CONTRACT.md`.
 - Removed unverified default model name from `GEMINI_FALLBACK_MODEL` (remains unconfigured until verified).
@@ -59,9 +69,11 @@ Every merged change updates this file under `[Unreleased]`.
 - Added the Gate 4 stable CI debug-signing-key plan, including repository-secret names, OAuth SHA-1 registration, and trusted-workflow handling. No signing key or workflow secret is committed.
 - Added HTTP 401 error-mapping coverage, listener teardown policy, backup-rule parsing and configured offline-cache boundary tests; tracked UI, compatibility, offline-edit, API 26, and low-RAM acceptance gaps in their phase docs.
 - Pinned Compose BOM 2026.06.01 and Navigation Compose 2.9.8 to keep Gate 4A compatible with the installed API 36 SDK.
-- Rust Core: `STREAM_IN_PROGRESS` now maps to retryable `STREAM_BUSY` (bounded wait honoring `retry_after_sec`) instead of `CONFLICT`; `CONFLICT` is reserved for `CONFLICT`/`CONVERSATION_ID_CONFLICT`/`IDEMPOTENCY_CONFLICT`. This supersedes Round 2 #14's `STREAM_IN_PROGRESS`->`CONFLICT` mapping; `docs/API_CONTRACT.md` alignment requested from the Lead.
+- Rust Core: `STREAM_IN_PROGRESS` now maps to retryable `STREAM_BUSY` (bounded wait honoring `retry_after_sec`) instead of `CONFLICT`; `CONFLICT` is reserved for `CONFLICT`/`CONVERSATION_ID_CONFLICT`/`IDEMPOTENCY_CONFLICT`. This supersedes Round 2 #14's `STREAM_IN_PROGRESS`->`CONFLICT` mapping; `docs/API_CONTRACT.md` aligned + `CoreException.StreamBusy` + `CoreFailureCode.STREAM_BUSY`.
 
 ### Fixed
+- Fixed `OutboxStatus.retry_after_sec` missing `#[uniffi(default)]` so added optional record fields cannot break existing callers. *(PR #17)*
+- Reject out-of-range aware sync cursor timestamps with 422 `INVALID_CURSOR` instead of `OverflowError` / 500. *(integration)*
 - Fixed the Android CI debug APK signer check to compare against the certificate for the configured key alias instead of the first certificate in the keystore, which could block stable debug APK publication for Gate 4A device validation.
 - Fixed quota check-then-act TOCTOU race condition using a single atomic conditional upsert (`ON CONFLICT ... DO UPDATE ... WHERE request_count < limit RETURNING; zero rows = exhausted`) so quota limits are strictly enforced under concurrency without over-counting or over-allowing.
 
