@@ -331,6 +331,97 @@ async def test_conversation_keyset_and_delete_tombstone(client: AsyncClient):
     assert tombstone["deleted_at"] is not None
 
 
+def _with_utc_designator(timestamp: str) -> str:
+    """Turn a naive ISO timestamp into the aware `...Z` form clients send back."""
+    return timestamp if timestamp.endswith("Z") else f"{timestamp}Z"
+
+
+@pytest.mark.asyncio
+async def test_conversation_cursor_accepts_aware_utc_timestamp(client: AsyncClient):
+    user_id = f"conv_cursor_z_{uuid.uuid4().hex[:8]}"
+    async with async_session_maker() as session:
+        session.add(User(id=user_id, email=f"{user_id}@example.com"))
+        await session.commit()
+
+    token, _ = create_access_token(user_id)
+    headers = {"Authorization": f"Bearer {token}"}
+    conversation_ids = sorted([str(uuid.uuid4()), str(uuid.uuid4())])
+    for conversation_id in conversation_ids:
+        response = await client.post(
+            "/v1/conversations",
+            headers=headers,
+            json={"conversation_id": conversation_id, "title": "Cursor Z"},
+        )
+        assert response.status_code == 200
+
+    shared_updated_at = datetime.now(UTC).replace(tzinfo=None)
+    async with async_session_maker() as session:
+        for conversation_id in conversation_ids:
+            conversation = await session.get(Conversation, conversation_id)
+            assert conversation is not None
+            conversation.updated_at = shared_updated_at
+        await session.commit()
+
+    first_page = await client.get("/v1/conversations", headers=headers, params={"limit": 1})
+    assert first_page.status_code == 200
+    first = first_page.json()[0]
+    assert first["id"] == max(conversation_ids)
+
+    second_page = await client.get(
+        "/v1/conversations",
+        headers=headers,
+        params={
+            "limit": 1,
+            "before_updated_at": _with_utc_designator(first["updated_at"]),
+            "before_id": first["id"],
+        },
+    )
+    assert second_page.status_code == 200
+    assert second_page.json()[0]["id"] == min(conversation_ids)
+
+
+@pytest.mark.asyncio
+async def test_message_cursor_accepts_aware_utc_timestamp(client: AsyncClient, monkeypatch):
+    monkeypatch.setattr("app.conversations.service.get_model_provider", lambda: FakeProvider(delay_sec=0))
+    user_id = f"msg_cursor_z_{uuid.uuid4().hex[:8]}"
+    async with async_session_maker() as session:
+        session.add(User(id=user_id, email=f"{user_id}@example.com"))
+        await session.commit()
+
+    token, _ = create_access_token(user_id)
+    headers = {"Authorization": f"Bearer {token}"}
+    conversation_id = str(uuid.uuid4())
+    await client.post("/v1/conversations", headers=headers, json={"conversation_id": conversation_id})
+    for _ in range(2):
+        response = await client.post(
+            f"/v1/conversations/{conversation_id}/messages",
+            headers=headers,
+            json={"client_msg_id": f"cursor-{uuid.uuid4().hex}", "content": "Cursor check"},
+        )
+        assert response.status_code == 200
+
+    newest_page = await client.get(
+        f"/v1/conversations/{conversation_id}/messages",
+        headers=headers,
+        params={"limit": 1},
+    )
+    assert newest_page.status_code == 200
+    newest = newest_page.json()[0]
+
+    older_page = await client.get(
+        f"/v1/conversations/{conversation_id}/messages",
+        headers=headers,
+        params={
+            "limit": 1,
+            "before_created_at": _with_utc_designator(newest["created_at"]),
+            "before_id": newest["id"],
+        },
+    )
+    assert older_page.status_code == 200
+    assert len(older_page.json()) == 1
+    assert older_page.json()[0]["id"] != newest["id"]
+
+
 @pytest.mark.asyncio
 async def test_midstream_retry_waits_then_replays_without_duplicate_rows(client: AsyncClient, monkeypatch):
     monkeypatch.setattr("app.conversations.service.get_model_provider", lambda: FakeProvider(delay_sec=0))
