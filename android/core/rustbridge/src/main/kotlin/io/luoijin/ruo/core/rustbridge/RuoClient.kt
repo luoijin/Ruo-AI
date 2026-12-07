@@ -312,9 +312,9 @@ internal fun Throwable.toSafeCoreError(): SafeCoreError = when (this) {
     is CoreException.DatabaseCorrupt -> safe(CoreFailureCode.DATABASE_CORRUPT)
     is CoreException.SchemaTooNew -> safe(CoreFailureCode.SCHEMA_TOO_NEW)
     is CoreException.Internal -> safe(CoreFailureCode.INTERNAL, retryable, retryAfterSec)
-    // shortcut: unknown future CoreException variant (e.g. STREAM_BUSY) falls back to retryable INTERNAL, upgrade when variant needs specific UX
-    is CoreException -> SafeCoreError(CoreFailureCode.INTERNAL, retryable = true, retryAfterSec = null)
-    else -> SafeCoreError(CoreFailureCode.INTERNAL, retryable = true, retryAfterSec = null)
+    // shortcut: unmapped future CoreException (e.g. STREAM_BUSY) -> non-retryable INTERNAL to avoid retry storms; add explicit mapping when variant lands
+    is CoreException -> SafeCoreError(CoreFailureCode.INTERNAL, retryable = false, retryAfterSec = null)
+    else -> SafeCoreError(CoreFailureCode.INTERNAL, retryable = false, retryAfterSec = null)
 }
 
 private fun CoreException.toSafeError(): SafeCoreError = toSafeCoreError()
