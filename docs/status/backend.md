@@ -34,3 +34,5 @@
 - Lead: document in `API_CONTRACT`/`DATA_MODEL` that message lists include non-final `status` rows, that the backend excludes non-`complete` rows from provider history, and that clients must refetch non-final rows and never cache streaming content as final.
 
 **Next step:** latency investigation (task 7) after PR #11 is reviewed.
+
+**SSE keep-alive:** proposal only (no implementation) in [backend-sse-keepalive-proposal.md](backend-sse-keepalive-proposal.md); needs owner approval of the `status` event and the 15 s configurable default.
