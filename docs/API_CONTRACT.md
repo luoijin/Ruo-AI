@@ -52,6 +52,9 @@ POST `/feedback` with rating, reason code, optional comment, linked to a message
 
 ## SSE events (message stream) [v1]
 ```
+event: status
+data: {"state":"working","assistant_message_id":"...","elapsed_sec":15}
+
 event: meta
 data: {"client_msg_id":"...","user_message_id":"...","assistant_message_id":"...","detected_language":"tl-PH","study_step":1,"model":"...","fallback":false,"replayed":false}
 
@@ -67,7 +70,9 @@ data: {"client_msg_id":"...","assistant_message_id":"...","replayed":false,"usag
 event: error
 data: {"code":"RATE_LIMIT_EXCEEDED","message":"...","retryable":true,"retry_after_sec":42}
 ```
-Numbers above are illustrative payload examples, not limits. The `fallback` flag is set when a lighter model was used ([AI_PIPELINE](AI_PIPELINE.md)).
+Numbers above are illustrative payload examples, not limits. The `fallback` flag is set when a fallback model was used ([AI_PIPELINE](AI_PIPELINE.md)).
+
+`status` keep-alive: emitted (with a `: keep-alive` SSE comment) only when no chunk has been written for `SSE_KEEPALIVE_INTERVAL_SECONDS` (default `15`, `0` disables). It is never persisted and never sent after `done` or `error`. Keep-alives are best-effort across intermediaries; clients keep their own timeout/reconnect logic and ignore `status` if not explicitly handled.
 
 `usage` in `done`: `usage` is present on first completion (`replayed=false`) when a provider reply was generated; replayed `done` (`replayed=true`, `finish_reason="stop"`) omits `usage`, and the safety-moderation completion (`model="safety_moderation"`, no provider tokens) also omits `usage`. Clients must tolerate `usage` being absent. A replayed stream is `meta` + one full `delta` + `done`; no second user row is created. No zero/placeholder `usage` is sent on replays.
 

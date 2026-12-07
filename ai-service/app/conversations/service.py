@@ -458,29 +458,71 @@ async def stream_chat_messages(
     )
     history_res = await session.execute(history_stmt)
     chat_messages = [{"role": message.role, "content": message.content_md} for message in history_res.scalars().all()]
-    meta = {
-        "client_msg_id": req.client_msg_id,
-        "user_message_id": user_msg.id,
-        "assistant_message_id": assistant_msg.id,
-        "detected_language": conv.active_language,
-        "study_step": 1 if req.study_mode else None,
-        "model": settings.GEMINI_CHAT_MODEL,
-        "fallback": False,
-        "replayed": False,
-    }
-    yield _sse("meta", meta)
 
     collected_content: list[str] = []
     usage = {"input_tokens": 0, "output_tokens": 0}
     finish_reason = "stop"
+    meta_sent = False
+    keepalive_sec = float(settings.SSE_KEEPALIVE_INTERVAL_SECONDS)
+    stream_start = asyncio.get_running_loop().time()
+    provider_iter = provider.stream_chat(
+        ChatRequest(messages=chat_messages, model=settings.GEMINI_CHAT_MODEL)
+    ).__aiter__()
+    next_task: asyncio.Task | None = None
+
+    def _build_meta(model_name: str, fallback: bool) -> dict[str, object]:
+        return {
+            "client_msg_id": req.client_msg_id,
+            "user_message_id": user_msg.id,
+            "assistant_message_id": assistant_msg.id,
+            "detected_language": conv.active_language,
+            "study_step": 1 if req.study_mode else None,
+            "model": model_name,
+            "fallback": fallback,
+            "replayed": False,
+        }
+
     try:
-        async for chunk in provider.stream_chat(ChatRequest(messages=chat_messages, model=settings.GEMINI_CHAT_MODEL)):
+        while True:
+            if next_task is None:
+                next_task = asyncio.create_task(provider_iter.__anext__())
+            if keepalive_sec > 0:
+                done_tasks, _ = await asyncio.wait({next_task}, timeout=keepalive_sec)
+                if not done_tasks:
+                    elapsed_sec = max(1, int(round(asyncio.get_running_loop().time() - stream_start)))
+                    yield ": keep-alive\n\n"
+                    yield _sse(
+                        "status",
+                        {
+                            "state": "working",
+                            "assistant_message_id": assistant_msg.id,
+                            "elapsed_sec": elapsed_sec,
+                        },
+                    )
+                    continue
+
+            try:
+                chunk = await next_task
+            except StopAsyncIteration:
+                next_task = None
+                break
+            next_task = None
+
+            if not meta_sent:
+                actual_model = chunk.model_used or settings.GEMINI_CHAT_MODEL
+                assistant_msg.model_used = actual_model
+                yield _sse("meta", _build_meta(actual_model, chunk.fallback))
+                meta_sent = True
+
             if chunk.text:
                 collected_content.append(chunk.text)
                 yield _sse("delta", {"text": chunk.text})
             if chunk.finish_reason:
                 finish_reason = chunk.finish_reason
                 usage = {"input_tokens": chunk.input_tokens, "output_tokens": chunk.output_tokens}
+
+        if not meta_sent:
+            yield _sse("meta", _build_meta(settings.GEMINI_CHAT_MODEL, False))
 
         assistant_msg.content_md = "".join(collected_content)
         assistant_msg.status = "complete"
@@ -497,11 +539,23 @@ async def stream_chat_messages(
             },
         )
     except asyncio.CancelledError:
+        if next_task is not None and not next_task.done():
+            next_task.cancel()
+            await asyncio.gather(next_task, return_exceptions=True)
+        aclose = getattr(provider_iter, "aclose", None)
+        if aclose is not None:
+            await asyncio.gather(aclose(), return_exceptions=True)
         assistant_msg.status = "failed"
         assistant_msg.updated_at = datetime.now(UTC).replace(tzinfo=None)
         await asyncio.shield(session.commit())
         raise
     except AppException as exc:
+        if next_task is not None and not next_task.done():
+            next_task.cancel()
+            await asyncio.gather(next_task, return_exceptions=True)
+        aclose = getattr(provider_iter, "aclose", None)
+        if aclose is not None:
+            await asyncio.gather(aclose(), return_exceptions=True)
         assistant_msg.status = "failed"
         assistant_msg.updated_at = datetime.now(UTC).replace(tzinfo=None)
         await session.commit()
@@ -515,6 +569,12 @@ async def stream_chat_messages(
             },
         )
     except Exception:
+        if next_task is not None and not next_task.done():
+            next_task.cancel()
+            await asyncio.gather(next_task, return_exceptions=True)
+        aclose = getattr(provider_iter, "aclose", None)
+        if aclose is not None:
+            await asyncio.gather(aclose(), return_exceptions=True)
         assistant_msg.status = "failed"
         assistant_msg.updated_at = datetime.now(UTC).replace(tzinfo=None)
         await session.commit()
