@@ -839,6 +839,81 @@ async def test_parent_message_id_is_persisted_for_edit_and_regenerate(client: As
 
 
 @pytest.mark.asyncio
+async def test_parent_message_id_is_null_for_fresh_send_and_survives_replay(client: AsyncClient, monkeypatch):
+    monkeypatch.setattr("app.conversations.service.get_model_provider", lambda: FakeProvider(delay_sec=0))
+    user_id = f"parent_fresh_{uuid.uuid4().hex[:8]}"
+    async with async_session_maker() as session:
+        session.add(User(id=user_id, email=f"{user_id}@example.com"))
+        await session.commit()
+
+    token, _ = create_access_token(user_id)
+    headers = {"Authorization": f"Bearer {token}"}
+    conversation_id = str(uuid.uuid4())
+    await client.post("/v1/conversations", headers=headers, json={"conversation_id": conversation_id})
+
+    client_msg_id = f"fresh-{uuid.uuid4().hex}"
+    payload = {"client_msg_id": client_msg_id, "content": "Fresh question"}
+    first = await client.post(f"/v1/conversations/{conversation_id}/messages", headers=headers, json=payload)
+    first_meta = next(data for event, data in _sse_events(first.text) if event == "meta")
+
+    messages = (await client.get(f"/v1/conversations/{conversation_id}/messages", headers=headers)).json()
+    by_client_id = {row["client_msg_id"]: row for row in messages}
+    assert by_client_id[client_msg_id]["parent_message_id"] is None
+    assert by_client_id[f"asst_{client_msg_id}"]["parent_message_id"] == first_meta["user_message_id"]
+
+    replay = await client.post(f"/v1/conversations/{conversation_id}/messages", headers=headers, json=payload)
+    replay_meta = next(data for event, data in _sse_events(replay.text) if event == "meta")
+    assert replay_meta["replayed"] is True
+    assert replay_meta["user_message_id"] == first_meta["user_message_id"]
+    assert replay_meta["assistant_message_id"] == first_meta["assistant_message_id"]
+
+    after_replay = (await client.get(f"/v1/conversations/{conversation_id}/messages", headers=headers)).json()
+    after_by_client_id = {row["client_msg_id"]: row for row in after_replay}
+    assert after_by_client_id[client_msg_id]["parent_message_id"] is None
+    assert after_by_client_id[f"asst_{client_msg_id}"]["parent_message_id"] == first_meta["user_message_id"]
+    assert len(after_replay) == 2
+
+
+@pytest.mark.asyncio
+async def test_parent_message_id_can_regenerate_from_the_user_message(client: AsyncClient, monkeypatch):
+    monkeypatch.setattr("app.conversations.service.get_model_provider", lambda: FakeProvider(delay_sec=0))
+    user_id = f"parent_regen_{uuid.uuid4().hex[:8]}"
+    async with async_session_maker() as session:
+        session.add(User(id=user_id, email=f"{user_id}@example.com"))
+        await session.commit()
+
+    token, _ = create_access_token(user_id)
+    headers = {"Authorization": f"Bearer {token}"}
+    conversation_id = str(uuid.uuid4())
+    await client.post("/v1/conversations", headers=headers, json={"conversation_id": conversation_id})
+
+    first = await client.post(
+        f"/v1/conversations/{conversation_id}/messages",
+        headers=headers,
+        json={"client_msg_id": f"original-{uuid.uuid4().hex}", "content": "Original question"},
+    )
+    first_meta = next(data for event, data in _sse_events(first.text) if event == "meta")
+
+    regenerate_client_msg_id = f"regenerate-{uuid.uuid4().hex}"
+    regenerated = await client.post(
+        f"/v1/conversations/{conversation_id}/messages",
+        headers=headers,
+        json={
+            "client_msg_id": regenerate_client_msg_id,
+            "content": "Original question",
+            "parent_message_id": first_meta["user_message_id"],
+        },
+    )
+    regenerated_meta = next(data for event, data in _sse_events(regenerated.text) if event == "meta")
+
+    messages = (await client.get(f"/v1/conversations/{conversation_id}/messages", headers=headers)).json()
+    by_client_id = {row["client_msg_id"]: row for row in messages}
+    assert by_client_id[regenerate_client_msg_id]["parent_message_id"] == first_meta["user_message_id"]
+    assert by_client_id[f"asst_{regenerate_client_msg_id}"]["parent_message_id"] == regenerated_meta["user_message_id"]
+    assert len(messages) == 4
+
+
+@pytest.mark.asyncio
 async def test_interrupted_generation_discards_partial_text_and_regenerates_once(client: AsyncClient, monkeypatch):
     monkeypatch.setattr("app.conversations.service.get_model_provider", lambda: _PartialThenFailProvider())
     user_id = f"interrupted_{uuid.uuid4().hex[:8]}"
