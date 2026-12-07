@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import json
 import random
 from collections.abc import AsyncIterator
@@ -79,9 +80,20 @@ class GeminiProvider(ModelProvider):
 
         # Convert messages to Gemini contents structure
         contents = []
-        for m in request.messages:
+        for idx, m in enumerate(request.messages):
             role = "user" if m.get("role") in ("user", "system") else "model"
-            contents.append({"role": role, "parts": [{"text": m.get("content", "")}]})
+            parts: list[dict[str, object]] = [{"text": m.get("content", "")}]
+            if request.images and idx == len(request.messages) - 1 and role == "user":
+                for img in request.images:
+                    parts.append(
+                        {
+                            "inlineData": {
+                                "mimeType": img["mime_type"],
+                                "data": img["data_b64"],
+                            }
+                        }
+                    )
+            contents.append({"role": role, "parts": parts})
 
         gen_config: dict[str, object] = {"temperature": request.temperature}
         thinking_level = self._thinking_level_for_model(model)
@@ -177,6 +189,168 @@ class GeminiProvider(ModelProvider):
                     "Provider Unavailable",
                     "Could not connect to Gemini service.",
                 )
+
+    async def embed(self, texts: list[str]) -> list[list[float]]:
+        if not self.api_key:
+            raise AppException(
+                500,
+                "PROVIDER_KEY_MISSING",
+                "Gemini Key Missing",
+                "GEMINI_API_KEY is not configured on the backend.",
+            )
+        if not texts:
+            return []
+        model = settings.GEMINI_EMBEDDING_MODEL
+        url = f"{self.base_url}/models/{model}:embedContent"
+        headers = {"x-goog-api-key": self.api_key, "Content-Type": "application/json"}
+        vectors: list[list[float]] = []
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            for text in texts:
+                payload = {
+                    "model": f"models/{model}",
+                    "content": {"parts": [{"text": text}]},
+                    "outputDimensionality": settings.GEMINI_EMBEDDING_DIM,
+                }
+                resp = await client.post(url, headers=headers, json=payload)
+                if resp.status_code != 200:
+                    logger.error(f"Gemini embed API returned HTTP status {resp.status_code}")
+                    raise AppException(
+                        502,
+                        "AI_PROVIDER_ERROR",
+                        "AI Provider Error",
+                        f"Gemini embed API returned error status {resp.status_code}",
+                    )
+                values = resp.json().get("embedding", {}).get("values", [])
+                if len(values) != settings.GEMINI_EMBEDDING_DIM:
+                    raise AppException(
+                        502,
+                        "AI_PROVIDER_ERROR",
+                        "AI Provider Error",
+                        "Unexpected embedding dimension returned by provider.",
+                    )
+                vectors.append(values)
+        return vectors
+
+    async def _generate_multimodal_text(
+        self,
+        *,
+        model: str,
+        prompt: str,
+        media_bytes: bytes,
+        mime_type: str,
+    ) -> str:
+        if not self.api_key:
+            raise AppException(
+                500,
+                "PROVIDER_KEY_MISSING",
+                "Gemini Key Missing",
+                "GEMINI_API_KEY is not configured on the backend.",
+            )
+        url = f"{self.base_url}/models/{model}:generateContent"
+        headers = {"x-goog-api-key": self.api_key, "Content-Type": "application/json"}
+        encoded = base64.b64encode(media_bytes).decode("ascii")
+        payload: dict[str, object] = {
+            "contents": [
+                {
+                    "role": "user",
+                    "parts": [
+                        {"text": prompt},
+                        {"inlineData": {"mimeType": mime_type, "data": encoded}},
+                    ],
+                }
+            ]
+        }
+        thinking_level = self._thinking_level_for_model(model)
+        if thinking_level:
+            payload["generationConfig"] = {"thinkingConfig": {"thinkingLevel": thinking_level}}
+
+        async with httpx.AsyncClient(timeout=45.0) as client:
+            resp = await client.post(url, headers=headers, json=payload)
+        if resp.status_code == 429:
+            raise AppException(
+                429,
+                "RATE_LIMIT_EXCEEDED",
+                "Provider Rate Limit",
+                "Upstream AI provider quota or rate limit exceeded.",
+                extra={"retry_after_sec": 30},
+            )
+        if resp.status_code != 200:
+            logger.error(f"Gemini multimodal API returned HTTP status {resp.status_code}")
+            raise AppException(
+                502,
+                "AI_PROVIDER_ERROR",
+                "AI Provider Error",
+                f"Gemini API returned error status {resp.status_code}",
+            )
+        candidates = resp.json().get("candidates", [])
+        if not candidates:
+            return ""
+        parts = candidates[0].get("content", {}).get("parts", [])
+        return "".join(part.get("text", "") for part in parts).strip()
+
+    async def ocr_image(self, image_bytes: bytes, mime_type: str) -> str:
+        prompt = (
+            "Extract all visible text, headings, tables, and mathematical equations from this image "
+            "accurately in clean Markdown. Preserve the original language and layout. "
+            "Return only the extracted text without commentary."
+        )
+        return await self._generate_multimodal_text(
+            model=settings.GEMINI_CHAT_MODEL,
+            prompt=prompt,
+            media_bytes=image_bytes,
+            mime_type=mime_type,
+        )
+
+    async def transcribe(
+        self, audio_bytes: bytes, mime_type: str, language_hint: str | None = None
+    ) -> dict[str, object]:
+        hint_line = f" Expected language hint: {language_hint}." if language_hint else ""
+        prompt = (
+            "Transcribe this audio accurately. Support English, Filipino/Tagalog, Taglish, and Cebuano/Bisaya."
+            f"{hint_line} Return JSON with keys: transcript (string), detected_language "
+            "(one of en, tl-PH, taglish, ceb, ceb-en), and confidence (number 0..1)."
+        )
+        models = [settings.GEMINI_TRANSCRIBE_MODEL]
+        if settings.GEMINI_CHAT_MODEL not in models:
+            models.append(settings.GEMINI_CHAT_MODEL)
+
+        raw_text = ""
+        last_exc: AppException | None = None
+        for model in models:
+            try:
+                raw_text = await self._generate_multimodal_text(
+                    model=model,
+                    prompt=prompt,
+                    media_bytes=audio_bytes,
+                    mime_type=mime_type,
+                )
+                break
+            except AppException as exc:
+                last_exc = exc
+                if exc.code not in ("AI_PROVIDER_ERROR", "AI_PROVIDER_UNAVAILABLE"):
+                    raise
+        else:
+            if last_exc is not None:
+                raise last_exc
+
+        cleaned = raw_text.strip()
+        if cleaned.startswith("```"):
+            cleaned = cleaned.strip("`").removeprefix("json").strip()
+        try:
+            parsed = json.loads(cleaned)
+            if isinstance(parsed, dict) and "transcript" in parsed:
+                return {
+                    "transcript": str(parsed.get("transcript", "")).strip(),
+                    "detected_language": str(parsed.get("detected_language", language_hint or "en")),
+                    "confidence": float(parsed.get("confidence", 0.85)),
+                }
+        except (ValueError, TypeError):
+            pass
+        return {
+            "transcript": raw_text.strip(),
+            "detected_language": language_hint or "en",
+            "confidence": 0.8,
+        }
 
     async def moderate(self, text: str) -> dict[str, bool | float]:
         text_lower = text.lower()

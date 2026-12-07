@@ -5,6 +5,8 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.attachments.router import router as attachments_router
+from app.audio.router import router as audio_router
 from app.auth.router import me_router
 from app.auth.router import router as auth_router
 from app.conversations.router import router as conversations_router
@@ -67,3 +69,5 @@ async def health_check():
 app.include_router(auth_router, prefix="/v1")
 app.include_router(me_router, prefix="/v1")
 app.include_router(conversations_router, prefix="/v1")
+app.include_router(attachments_router, prefix="/v1")
+app.include_router(audio_router, prefix="/v1")

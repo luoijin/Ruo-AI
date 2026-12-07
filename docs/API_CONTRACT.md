@@ -42,10 +42,10 @@ POST `/conversations/{id}/messages` starts an SSE stream. Body fields:
 | study_mode | boolean (default `false`) |
 
 ## Attachments [v1]
-POST `/attachments/init` · PUT `/attachments/{id}/chunk` (about 2 MB chunks) · GET `/attachments/{id}/events` (SSE: queued, parsing, ocr, indexing, ready, failed).
+POST `/attachments/init` · PUT `/attachments/{id}/chunk` (about 2 MB chunks; triggers extraction, Vision OCR, topic categorization, and `pgvector` + `tsvector` chunk indexing when complete) · GET `/attachments/{id}` (metadata & category) · GET `/attachments/{id}/events` (SSE: `uploading`, `parsing`, `indexing`, `ready`, `failed`) · GET `/attachments/{id}/export?format=txt|pdf` (download extracted text as `.txt` or `.pdf`) · DELETE `/attachments/{id}`.
 
 ## Audio [v1]
-POST `/audio/transcribe` returns `transcript`, `detected_language`, `confidence`.
+POST `/audio/transcribe` (multipart audio file + optional `language_hint`) returns `transcript`, `detected_language`, `confidence`.
 
 ## Feedback [v1]
 POST `/feedback` with rating, reason code, optional comment, linked to a message.

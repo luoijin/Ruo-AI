@@ -1,11 +1,27 @@
 import asyncio
+import hashlib
+import math
+import re
 from collections.abc import AsyncIterator
 
+from app.core.config import settings
 from app.providers.base import ChatChunk, ChatRequest, ModelProvider
 
 
+def _fake_embedding(text: str, dim: int) -> list[float]:
+    vec = [0.0] * dim
+    tokens = re.findall(r"[a-z0-9]+", text.lower()) or ["empty"]
+    for tok in tokens:
+        digest = hashlib.sha256(tok.encode("utf-8")).digest()
+        idx = int.from_bytes(digest[:4], "big") % dim
+        sign = 1.0 if digest[4] % 2 == 0 else -1.0
+        vec[idx] += sign
+    norm = math.sqrt(sum(v * v for v in vec)) or 1.0
+    return [v / norm for v in vec]
+
+
 class FakeProvider(ModelProvider):
-    """Deterministic streaming provider with Taglish sample for offline tests and development."""
+    """Deterministic streaming, embedding, OCR, and transcription provider for offline tests."""
 
     def __init__(self, sample_response: str | None = None, delay_sec: float = 0.01):
         self.sample_response = sample_response or (
@@ -31,6 +47,22 @@ class FakeProvider(ModelProvider):
             input_tokens=len(request.messages) * 15,
             output_tokens=len(words) * 2,
         )
+
+    async def embed(self, texts: list[str]) -> list[list[float]]:
+        dim = settings.GEMINI_EMBEDDING_DIM
+        return [_fake_embedding(text, dim) for text in texts]
+
+    async def ocr_image(self, image_bytes: bytes, mime_type: str) -> str:
+        return "Sample OCR extracted text from image."
+
+    async def transcribe(
+        self, audio_bytes: bytes, mime_type: str, language_hint: str | None = None
+    ) -> dict[str, object]:
+        return {
+            "transcript": "Paano ba mag-solve ng quadratic equation?",
+            "detected_language": language_hint or "taglish",
+            "confidence": 0.92,
+        }
 
     async def moderate(self, text: str) -> dict[str, bool | float]:
         text_lower = text.lower()

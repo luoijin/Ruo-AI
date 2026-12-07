@@ -18,6 +18,7 @@ Every merged change updates this file under `[Unreleased]`.
 
 ## [Unreleased]
 ### Added
+- Backend AI pipeline (`ai-service/`): `pgvector` 768-dim `document_chunks` + GIN `tsvector` hybrid RAG search (Alembic `0004_rag_ocr_audio`), `GeminiProvider` + `FakeProvider` `embed`/`ocr_image`/`transcribe`/multimodal `images`, PDF/DOCX/TXT/CSV/image extraction with Vision OCR fallback, injection-isolation wrapper, topic classification intro (`Sports`, `Science`, etc.), `.txt`/`.pdf` extracted-text export (`GET /v1/attachments/{id}/export`), `POST /v1/audio/transcribe`, and `attachment_ids` + `citation` SSE events in chat (`tests/test_rag_ocr_audio.py`).
 - Day 3 Android Phase 1 polish: conversation rename and delete (drawer & History long-press/menu + destructive delete confirmation), assistant reply regenerate and user message edit & resend (`parent_message_id`), persistent offline banner, one-time Gemini free-tier privacy notice bottom sheet, and Settings Privacy & About screens (English and Filipino).
 - Day 2 multilingual NLP, language policy, and 3-step Study Mode backend + evals (`ai-service/app/nlp/`, Alembic `0003_lang_locked`, `GET`/`PATCH /v1/me`, `evals/` 24 multilingual + study non-leakage fixtures, `tests/test_nlp_and_study.py`).
 - Day 2 Android Study Mode and App language controls: top-bar Study pill, 3-step `Hint X of 3` badge and `Show full solution` action, and Settings rows for Study mode default and App language (English/Filipino) synced with `/v1/me`.
