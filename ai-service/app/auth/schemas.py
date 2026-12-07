@@ -37,3 +37,8 @@ class UserResponse(BaseModel):
 class AuthResponse(BaseModel):
     tokens: TokenResponse
     user: UserResponse
+
+
+class MeUpdateRequest(BaseModel):
+    ui_lang: str | None = None
+    preferred_ai_lang: str | None = None

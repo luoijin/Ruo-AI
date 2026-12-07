@@ -20,6 +20,7 @@ class Conversation(Base):
     )
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     active_language: Mapped[str] = mapped_column(String(10), default="en", nullable=False)
+    language_locked: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
     study_mode_default: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(

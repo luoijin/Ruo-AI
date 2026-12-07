@@ -1,6 +1,10 @@
 # Resume — Ruo AI Phase 1 (deadline mode)
 
-**Main at last verification:** `6bab322` (PR **#29** Day 0 UI_STYLE/assets + PR **#30** Day 1 latency/keepalive merged, **4/4 green** `47844137366`). **Day 1 branch (`feat/day1-ui-auth-chat`):** `:core:ui` monochrome tokens/components/Markdown + 20 Solar outline icons + Ruo AI `r.` mark, Keystore-encrypted session prefs + `RuoSessionCoordinator`, email-code sign-in, drawer shell, streaming chat + Stop, History search, Theme settings + Sign out. **No secrets in this file.**
+**Main at last verification:** `c8a0df7` (PR **#29** Day 0 UI_STYLE/assets, PR **#30** Day 1 latency/keepalive, PR **#31** Day 1 UI/auth/chat merged). **Day 2 branch (`feat/day2-nlp-language-study`):** multilingual NLP (`en`, `tl-PH`, `taglish`, `ceb`, `ceb-en`), 3-step Study Mode ladder, `0003_lang_locked` migration, `GET`/`PATCH /v1/me`, 24-prompt `evals/`, and Android Study pill / `Hint X of 3` / `Show full solution` / Settings (`Study mode default`, `App language`). **No secrets in this file.**
+
+## Day 2 status (2026-12-08)
+- **Backend (`ai-service/`):** `app/nlp/` (`language.py`, `study.py`, `prompts.py`), `0003_lang_locked` (`conversations.language_locked`), `GET`/`PATCH /v1/me` (`ui_lang`, `preferred_ai_lang`), `tests/test_nlp_and_study.py`, and `evals/` (`prompts.json` + `test_evals.py`).
+- **Android (`android/`):** `LanguageOptions`, `SessionPreferences` (`uiLang`, `studyModeDefault`), `AuthApiClient` + `RuoSessionCoordinator` `/v1/me` sync, `MainActivity` `en`/`fil` locale context, `ChatScreen`/`ChatViewModel` (Study pill, `Hint X of 3` badge, `Show full solution`), and `SettingsScreen` (`Study mode default`, `App language`), plus English + Filipino strings and `LanguageOptionsTest`.
 
 ## Day 1 status (2026-12-07)
 - **Merged PR #29 (`b07615f`) + PR #30 (`6bab322`, CI `47844137366` 4/4 green):** `GEMINI_CHAT_MODEL=gemini-3.5-flash-lite` + `GEMINI_FALLBACK_MODEL=gemini-3.5-flash` (`MINIMAL` thinking) + SSE `status` keep-alive (`SSE_KEEPALIVE_INTERVAL_SECONDS=15`). Local `ruo-backend` running on `:8000` with `MODEL_PROVIDER=gemini`; live SSE smoke test passed (`first_delta=0.95s`, `total=1.16s`). Backend `ruff` clean, `pytest -q` **32 passed** (`ruo_test`).

@@ -36,6 +36,21 @@ class SessionPreferences @Inject constructor(
     )
     val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
 
+    private val _preferredAiLang = MutableStateFlow(
+        AiLanguageOption.fromCode(prefs.getString(KEY_PREFERRED_AI_LANG, null)),
+    )
+    val preferredAiLang: StateFlow<AiLanguageOption> = _preferredAiLang.asStateFlow()
+
+    private val _uiLang = MutableStateFlow(
+        UiLanguageOption.fromCode(prefs.getString(KEY_UI_LANG, null)),
+    )
+    val uiLang: StateFlow<UiLanguageOption> = _uiLang.asStateFlow()
+
+    private val _studyModeDefault = MutableStateFlow(
+        prefs.getBoolean(KEY_STUDY_MODE_DEFAULT, false),
+    )
+    val studyModeDefault: StateFlow<Boolean> = _studyModeDefault.asStateFlow()
+
     private val _userEmail = MutableStateFlow(prefs.getString(KEY_USER_EMAIL, null))
     val userEmail: StateFlow<String?> = _userEmail.asStateFlow()
 
@@ -57,6 +72,21 @@ class SessionPreferences @Inject constructor(
     fun setThemeMode(mode: ThemeMode) {
         prefs.edit().putString(KEY_THEME_MODE, mode.storageKey).apply()
         _themeMode.value = mode
+    }
+
+    fun setPreferredAiLang(option: AiLanguageOption) {
+        prefs.edit().putString(KEY_PREFERRED_AI_LANG, option.code).apply()
+        _preferredAiLang.value = option
+    }
+
+    fun setUiLang(option: UiLanguageOption) {
+        prefs.edit().putString(KEY_UI_LANG, option.code).commit()
+        _uiLang.value = option
+    }
+
+    fun setStudyModeDefault(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_STUDY_MODE_DEFAULT, enabled).apply()
+        _studyModeDefault.value = enabled
     }
 
     fun saveSession(userId: String, email: String, tokens: StoredTokens) {
@@ -97,8 +127,12 @@ class SessionPreferences @Inject constructor(
             .remove(KEY_USER_EMAIL)
             .remove(KEY_ACCESS_TOKEN)
             .remove(KEY_REFRESH_TOKEN)
+            .remove(KEY_PREFERRED_AI_LANG)
+            .remove(KEY_STUDY_MODE_DEFAULT)
             .commit()
         _userEmail.value = null
+        _preferredAiLang.value = AiLanguageOption.AUTO
+        _studyModeDefault.value = false
         _hasSession.value = false
     }
 
@@ -152,7 +186,16 @@ class SessionPreferences @Inject constructor(
 
         private const val PREFS_NAME = "ruo_session_prefs"
         private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_PREFERRED_AI_LANG = "preferred_ai_lang"
+        private const val KEY_UI_LANG = "ui_lang"
+        private const val KEY_STUDY_MODE_DEFAULT = "study_mode_default"
         private const val KEY_BASE_URL = "base_url"
+
+        fun readStoredUiLang(context: Context): String =
+            UiLanguageOption.fromCode(
+                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .getString(KEY_UI_LANG, null),
+            ).code
         private const val KEY_USER_ID = "user_id"
         private const val KEY_USER_EMAIL = "user_email"
         private const val KEY_ACCESS_TOKEN = "access_token"

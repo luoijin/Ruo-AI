@@ -53,6 +53,24 @@
     <string name="waiting_for_model">naghihintay sa modelo</string>
     <string name="retry">Subukan muli</string>
     <string name="stopped_label">Inihinto</string>
+    <string name="study_pill_label">Pag-aaral</string>
+    <string name="cd_study_mode_toggle">I-toggle ang study mode</string>
+    <string name="cd_language_picker">Pumili ng wika ng sagot</string>
+    <string name="language_sheet_title">wika ng sagot.</string>
+    <string name="study_step_label">Pahiwatig %1$d sa 3</string>
+    <string name="study_step_full_label">Buong paliwanag</string>
+    <string name="show_full_solution">Ipakita ang buong solusyon</string>
+    <string name="show_full_solution_prompt">Ipakita ang buong solusyon.</string>
+
+    <!-- Languages -->
+    <string name="lang_auto">Awtomatiko</string>
+    <string name="lang_english">English</string>
+    <string name="lang_filipino">Filipino</string>
+    <string name="lang_taglish">Taglish</string>
+    <string name="lang_cebuano">Cebuano</string>
+    <string name="lang_bisaya_english">Bisaya-English</string>
+    <string name="ui_lang_english">English</string>
+    <string name="ui_lang_filipino">Filipino</string>
 
     <!-- Core errors -->
     <string name="err_network">Naputol ang koneksyon. Tingnan ang network at subukan muli.</string>
@@ -72,8 +90,15 @@
     <!-- Settings -->
     <string name="settings_title">mga setting.</string>
     <string name="settings_section_appearance">ANYO</string>
+    <string name="settings_section_study_language">PAG-AARAL AT WIKA</string>
     <string name="settings_section_account">ACCOUNT</string>
     <string name="settings_theme">Tema</string>
+    <string name="settings_response_language">Wika ng sagot</string>
+    <string name="settings_study_mode_default">Default na study mode</string>
+    <string name="settings_study_mode_subtitle">Simulan ang bagong usapan gamit ang sunod-sunod na pahiwatig</string>
+    <string name="settings_app_language">Wika ng app</string>
+    <string name="response_language_title">wika ng sagot.</string>
+    <string name="app_language_title">wika ng app.</string>
     <string name="settings_sign_out">Mag-sign out</string>
     <string name="theme_title">tema.</string>
     <string name="theme_automatic">Awtomatiko</string>

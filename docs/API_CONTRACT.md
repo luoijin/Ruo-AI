@@ -19,10 +19,10 @@ All endpoints live under `/v1` [v1]. Numeric defaults are starting points to tun
 Access token about 15 min; refresh token about 30 days, rotating, stored hashed.
 
 ## Profile [v1]
-GET `/me` (profile, quota status) · POST `/me/export` (async data export) · DELETE `/me` (full cascade deletion).
+GET `/me` (profile: `id`, `email`, `ui_lang`, `preferred_ai_lang`) · PATCH `/me` (update `ui_lang`, `preferred_ai_lang`) · POST `/me/export` (async data export) · DELETE `/me` (full cascade deletion).
 
 ## Conversations [v1]
-POST `/conversations` requires a client-generated UUID `conversation_id`; when omitted, `title` defaults to `"Bagong Pag-uusap"`, `active_language` to `"en"`, and `study_mode_default` to `false`. Repeating the same ID for the same owner returns the existing row without changing it; an ID owned by another user returns `409 CONVERSATION_ID_CONFLICT`.
+POST `/conversations` requires a client-generated UUID `conversation_id`; when omitted, `title` defaults to `"Bagong Pag-uusap"`, `active_language` to `"en"`, and `study_mode_default` to `false`. Supported language codes are `"auto"`, `"en"`, `"tl-PH"`, `"taglish"`, `"ceb"`, and `"ceb-en"`. Setting `active_language` to a non-`"auto"` code on create or `PATCH /conversations/{id}` locks the conversation's reply language (`language_locked = true`); setting `"auto"` unlocks per-turn detection. Repeating the same ID for the same owner returns the existing row without changing it; an ID owned by another user returns `409 CONVERSATION_ID_CONFLICT`.
 
 GET `/conversations` accepts `q`, `limit`, `before_updated_at`, `before_id`, and `include_deleted`. Results are newest-first by `(updated_at DESC, id DESC)`. The cursor fields must be supplied together; the next page uses the last row's `updated_at` and `id`. `include_deleted=true` is for sync and includes tombstones with `deleted_at`; normal UI reads exclude soft-deleted conversations. PATCH `/conversations/{id}` (rename, study mode, active language) and DELETE `/conversations/{id}` (soft delete) are server-first and online-only in Phase 1.
 
@@ -56,7 +56,7 @@ event: status
 data: {"state":"working","assistant_message_id":"...","elapsed_sec":15}
 
 event: meta
-data: {"client_msg_id":"...","user_message_id":"...","assistant_message_id":"...","detected_language":"tl-PH","study_step":1,"model":"...","fallback":false,"replayed":false}
+data: {"client_msg_id":"...","user_message_id":"...","assistant_message_id":"...","detected_language":"tl-PH","user_language":"tl-PH","active_language":"tl-PH","study_step":1,"model":"...","fallback":false,"replayed":false}
 
 event: delta
 data: {"text":"Una, tingnan natin ang "}

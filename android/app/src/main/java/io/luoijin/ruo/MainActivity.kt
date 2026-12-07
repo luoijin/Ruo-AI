@@ -1,7 +1,11 @@
 package io.luoijin.ruo
 
+import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
+import android.os.LocaleList
+import java.util.Locale
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -26,6 +30,18 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var viewModelFactory: RuoAppViewModelFactory
 
+    private var appliedUiLang: String = "en"
+
+    override fun attachBaseContext(newBase: Context) {
+        val uiLang = SessionPreferences.readStoredUiLang(newBase)
+        appliedUiLang = uiLang
+        val locale = Locale.forLanguageTag(uiLang)
+        val config = Configuration(newBase.resources.configuration).apply {
+            setLocales(LocaleList(locale))
+        }
+        super.attachBaseContext(newBase.createConfigurationContext(config))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val initialTheme = sessionPreferences.themeMode.value
@@ -40,7 +56,14 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val themeMode by sessionPreferences.themeMode.collectAsStateWithLifecycle()
+            val uiLang by sessionPreferences.uiLang.collectAsStateWithLifecycle()
             val hasSession by sessionPreferences.hasSession.collectAsStateWithLifecycle()
+
+            LaunchedEffect(uiLang) {
+                if (uiLang.code != appliedUiLang) {
+                    recreate()
+                }
+            }
             val systemDark = isSystemInDarkTheme()
             val darkTheme = when (themeMode) {
                 ThemeMode.AUTOMATIC -> systemDark

@@ -24,6 +24,7 @@ import io.luoijin.ruo.ui.history.HistoryViewModel
 import io.luoijin.ruo.ui.settings.SettingsScreen
 import io.luoijin.ruo.ui.settings.SettingsViewModel
 import io.luoijin.ruo.ui.settings.ThemeSettingsScreen
+import io.luoijin.ruo.ui.settings.UiLanguageSettingsScreen
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -43,6 +44,9 @@ private data object SettingsRoute
 
 @Serializable
 private data object ThemeRoute
+
+@Serializable
+private data object UiLanguageRoute
 
 @Composable
 fun RuoNavigation(
@@ -144,6 +148,7 @@ fun RuoNavigation(
                 viewModel = settingsVm,
                 onBack = { navController.popBackStack() },
                 onOpenTheme = { navController.navigate(ThemeRoute) },
+                onOpenAppLanguage = { navController.navigate(UiLanguageRoute) },
                 onSignedOut = {
                     navController.navigate(SignInRoute) {
                         popUpTo(0) { inclusive = true }
@@ -158,6 +163,17 @@ fun RuoNavigation(
             }
             val settingsVm: SettingsViewModel = viewModel(viewModelStoreOwner = parentEntry, factory = viewModelFactory)
             ThemeSettingsScreen(
+                viewModel = settingsVm,
+                onBack = { navController.popBackStack() },
+            )
+        }
+
+        composable<UiLanguageRoute> { backStackEntry ->
+            val parentEntry = remember(backStackEntry) {
+                runCatching { navController.getBackStackEntry(SettingsRoute) }.getOrNull() ?: backStackEntry
+            }
+            val settingsVm: SettingsViewModel = viewModel(viewModelStoreOwner = parentEntry, factory = viewModelFactory)
+            UiLanguageSettingsScreen(
                 viewModel = settingsVm,
                 onBack = { navController.popBackStack() },
             )

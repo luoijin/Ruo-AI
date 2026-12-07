@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import io.luoijin.ruo.data.RuoSessionCoordinator
 import io.luoijin.ruo.data.SessionPreferences
 import io.luoijin.ruo.data.ThemeMode
+import io.luoijin.ruo.data.UiLanguageOption
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -16,6 +17,8 @@ import kotlinx.coroutines.launch
 
 data class SettingsUiState(
     val themeMode: ThemeMode = ThemeMode.AUTOMATIC,
+    val uiLang: UiLanguageOption = UiLanguageOption.EN,
+    val studyModeDefault: Boolean = false,
     val userEmail: String? = null,
     val showSignOutDialog: Boolean = false,
 )
@@ -31,6 +34,8 @@ class SettingsViewModel(
     private val _uiState = MutableStateFlow(
         SettingsUiState(
             themeMode = sessionPreferences.themeMode.value,
+            uiLang = sessionPreferences.uiLang.value,
+            studyModeDefault = sessionPreferences.studyModeDefault.value,
             userEmail = sessionPreferences.userEmail.value,
         ),
     )
@@ -46,14 +51,38 @@ class SettingsViewModel(
             }
         }
         viewModelScope.launch {
+            sessionPreferences.uiLang.collect { lang ->
+                _uiState.update { it.copy(uiLang = lang) }
+            }
+        }
+        viewModelScope.launch {
+            sessionPreferences.studyModeDefault.collect { enabled ->
+                _uiState.update { it.copy(studyModeDefault = enabled) }
+            }
+        }
+        viewModelScope.launch {
             sessionPreferences.userEmail.collect { email ->
                 _uiState.update { it.copy(userEmail = email) }
             }
+        }
+        viewModelScope.launch {
+            sessionCoordinator.syncProfile()
         }
     }
 
     fun selectTheme(mode: ThemeMode) {
         sessionPreferences.setThemeMode(mode)
+    }
+
+    fun selectUiLang(option: UiLanguageOption) {
+        sessionPreferences.setUiLang(option)
+        viewModelScope.launch {
+            sessionCoordinator.updateProfilePreferences(uiLang = option.code)
+        }
+    }
+
+    fun setStudyModeDefault(enabled: Boolean) {
+        sessionPreferences.setStudyModeDefault(enabled)
     }
 
     fun setSignOutDialogVisible(visible: Boolean) {

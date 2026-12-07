@@ -102,10 +102,65 @@ class AuthApiClient @Inject constructor() {
         }
     }
 
+    suspend fun getMe(
+        baseUrl: String,
+        accessToken: String,
+    ): AuthResult<AuthUser> = requestJson(
+        baseUrl = baseUrl,
+        method = "GET",
+        path = "/v1/me",
+        accessToken = accessToken,
+        payload = null,
+        parse = ::parseAuthUser,
+    )
+
+    suspend fun updateMe(
+        baseUrl: String,
+        accessToken: String,
+        uiLang: String? = null,
+        preferredAiLang: String? = null,
+    ): AuthResult<AuthUser> {
+        val payload = JSONObject().apply {
+            if (uiLang != null) put("ui_lang", uiLang)
+            if (preferredAiLang != null) put("preferred_ai_lang", preferredAiLang)
+        }
+        return requestJson(
+            baseUrl = baseUrl,
+            method = "PATCH",
+            path = "/v1/me",
+            accessToken = accessToken,
+            payload = payload,
+            parse = ::parseAuthUser,
+        )
+    }
+
+    private fun parseAuthUser(json: JSONObject): AuthUser = AuthUser(
+        id = json.getString("id"),
+        email = json.getString("email"),
+        uiLang = json.optString("ui_lang", "en"),
+        preferredAiLang = json.optString("preferred_ai_lang", "auto"),
+    )
+
     private suspend fun <T> postJson(
         baseUrl: String,
         path: String,
         payload: JSONObject,
+        parse: (JSONObject) -> T,
+    ): AuthResult<T> = requestJson(
+        baseUrl = baseUrl,
+        method = "POST",
+        path = path,
+        accessToken = null,
+        payload = payload,
+        parse = parse,
+    )
+
+    private suspend fun <T> requestJson(
+        baseUrl: String,
+        method: String,
+        path: String,
+        accessToken: String?,
+        payload: JSONObject?,
         parse: (JSONObject) -> T,
     ): AuthResult<T> = withContext(Dispatchers.IO) {
         if (!isTransportAllowed(baseUrl)) {
@@ -115,15 +170,22 @@ class AuthApiClient @Inject constructor() {
         var conn: HttpURLConnection? = null
         try {
             conn = (targetUrl.openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
+                requestMethod = method
                 connectTimeout = 10_000
                 readTimeout = 15_000
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 setRequestProperty("Accept", "application/json")
+                if (accessToken != null) {
+                    setRequestProperty("Authorization", "Bearer $accessToken")
+                }
+                if (payload != null) {
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                }
             }
-            val bytes = payload.toString().toByteArray(StandardCharsets.UTF_8)
-            conn.outputStream.use { it.write(bytes) }
+            if (payload != null) {
+                val bytes = payload.toString().toByteArray(StandardCharsets.UTF_8)
+                conn.outputStream.use { it.write(bytes) }
+            }
             val status = conn.responseCode
             val stream = if (status in 200..299) conn.inputStream else conn.errorStream
             val body = stream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() }.orEmpty()
