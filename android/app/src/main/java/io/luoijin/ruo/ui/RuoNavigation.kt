@@ -21,6 +21,8 @@ import io.luoijin.ruo.ui.chat.ChatScreen
 import io.luoijin.ruo.ui.chat.ChatViewModel
 import io.luoijin.ruo.ui.history.HistoryScreen
 import io.luoijin.ruo.ui.history.HistoryViewModel
+import io.luoijin.ruo.ui.settings.AboutSettingsScreen
+import io.luoijin.ruo.ui.settings.PrivacySettingsScreen
 import io.luoijin.ruo.ui.settings.SettingsScreen
 import io.luoijin.ruo.ui.settings.SettingsViewModel
 import io.luoijin.ruo.ui.settings.ThemeSettingsScreen
@@ -47,6 +49,12 @@ private data object ThemeRoute
 
 @Serializable
 private data object UiLanguageRoute
+
+@Serializable
+private data object PrivacyRoute
+
+@Serializable
+private data object AboutRoute
 
 @Composable
 fun RuoNavigation(
@@ -149,6 +157,8 @@ fun RuoNavigation(
                 onBack = { navController.popBackStack() },
                 onOpenTheme = { navController.navigate(ThemeRoute) },
                 onOpenAppLanguage = { navController.navigate(UiLanguageRoute) },
+                onOpenPrivacy = { navController.navigate(PrivacyRoute) },
+                onOpenAbout = { navController.navigate(AboutRoute) },
                 onSignedOut = {
                     navController.navigate(SignInRoute) {
                         popUpTo(0) { inclusive = true }
@@ -177,6 +187,14 @@ fun RuoNavigation(
                 viewModel = settingsVm,
                 onBack = { navController.popBackStack() },
             )
+        }
+
+        composable<PrivacyRoute> {
+            PrivacySettingsScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable<AboutRoute> {
+            AboutSettingsScreen(onBack = { navController.popBackStack() })
         }
     }
 }

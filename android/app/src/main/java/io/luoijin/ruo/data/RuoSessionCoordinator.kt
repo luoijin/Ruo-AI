@@ -7,6 +7,9 @@ import io.luoijin.ruo.core.rustbridge.CoreFailureCode
 import io.luoijin.ruo.core.rustbridge.RuoClient
 import io.luoijin.ruo.core.rustbridge.SafeCoreError
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -23,6 +26,13 @@ class RuoSessionCoordinator @Inject constructor(
     private val refreshMutex = Mutex()
     @Volatile
     private var client: RuoClient? = null
+
+    private val _isOffline = MutableStateFlow(false)
+    val isOffline: StateFlow<Boolean> = _isOffline.asStateFlow()
+
+    fun reportNetworkStatus(offline: Boolean) {
+        _isOffline.value = offline
+    }
 
     suspend fun getClient(): RuoClient = clientMutex.withLock {
         val existing = client
@@ -73,14 +83,28 @@ class RuoSessionCoordinator @Inject constructor(
     suspend fun runWithSessionRetry(action: suspend (RuoClient) -> SafeCoreError?): SafeCoreError? {
         val firstClient = getClient()
         val firstError = action(firstClient)
-        if (firstError?.code != CoreFailureCode.UNAUTHENTICATED) {
+        if (firstError == null) {
+            _isOffline.value = false
+            return null
+        }
+        if (firstError.code == CoreFailureCode.NETWORK) {
+            _isOffline.value = true
+            return firstError
+        }
+        if (firstError.code != CoreFailureCode.UNAUTHENTICATED) {
             return firstError
         }
         if (!refreshSession()) {
             return firstError
         }
         val refreshedClient = getClient()
-        return action(refreshedClient)
+        val retryError = action(refreshedClient)
+        if (retryError == null) {
+            _isOffline.value = false
+        } else if (retryError.code == CoreFailureCode.NETWORK) {
+            _isOffline.value = true
+        }
+        return retryError
     }
 
     suspend fun completeSignIn(authSuccess: AuthSuccess) {

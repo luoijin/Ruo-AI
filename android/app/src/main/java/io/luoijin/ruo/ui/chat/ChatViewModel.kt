@@ -32,6 +32,7 @@ import java.util.UUID
 data class ChatMessageUi(
     val stableKey: String,
     val clientMsgId: String,
+    val serverId: String? = null,
     val role: MessageRole,
     val contentMd: String,
     val status: LocalMessageStatus,
@@ -51,6 +52,10 @@ data class ChatUiState(
     val conversations: List<ConversationSummary> = emptyList(),
     val drawerSearchQuery: String = "",
     val isStreaming: Boolean = false,
+    val isOffline: Boolean = false,
+    val showPrivacyNoticeSheet: Boolean = false,
+    val isEditingMessage: Boolean = false,
+    val editingParentMessageId: String? = null,
     val studyModeEnabled: Boolean = false,
     val userEmail: String? = null,
 )
@@ -66,6 +71,13 @@ sealed interface ChatIntent {
     data object RefreshConversations : ChatIntent
     data object ToggleStudyMode : ChatIntent
     data class RequestFullSolution(val promptText: String) : ChatIntent
+    data class RenameConversation(val conversationId: String, val newTitle: String) : ChatIntent
+    data class DeleteConversation(val conversationId: String) : ChatIntent
+    data class RegenerateReply(val assistantClientMsgId: String) : ChatIntent
+    data class StartEditMessage(val message: ChatMessageUi) : ChatIntent
+    data object CancelEditMessage : ChatIntent
+    data object AcceptPrivacyNotice : ChatIntent
+    data object DismissPrivacyNotice : ChatIntent
 }
 
 sealed interface ChatEffect {
@@ -100,6 +112,11 @@ class ChatViewModel(
             }
         }
         viewModelScope.launch {
+            sessionCoordinator.isOffline.collect { offline ->
+                _uiState.update { it.copy(isOffline = offline) }
+            }
+        }
+        viewModelScope.launch {
             sessionPreferences.studyModeDefault.collect { enabled ->
                 _uiState.update { state ->
                     if (state.conversationId == null && state.messages.isEmpty()) {
@@ -131,6 +148,31 @@ class ChatViewModel(
             ChatIntent.RefreshConversations -> viewModelScope.launch { refreshConversations(syncFirst = true) }
             ChatIntent.ToggleStudyMode -> toggleStudyMode()
             is ChatIntent.RequestFullSolution -> requestFullSolution(intent.promptText)
+            is ChatIntent.RenameConversation -> renameConversation(intent.conversationId, intent.newTitle)
+            is ChatIntent.DeleteConversation -> deleteConversation(intent.conversationId)
+            is ChatIntent.RegenerateReply -> regenerateReply(intent.assistantClientMsgId)
+            is ChatIntent.StartEditMessage -> _uiState.update {
+                it.copy(
+                    composerText = intent.message.contentMd,
+                    isEditingMessage = true,
+                    editingParentMessageId = intent.message.serverId,
+                )
+            }
+            ChatIntent.CancelEditMessage -> _uiState.update {
+                it.copy(
+                    composerText = "",
+                    isEditingMessage = false,
+                    editingParentMessageId = null,
+                )
+            }
+            ChatIntent.AcceptPrivacyNotice -> {
+                sessionPreferences.acceptPrivacyNotice()
+                _uiState.update { it.copy(showPrivacyNoticeSheet = false) }
+                if (_uiState.value.composerText.isNotBlank()) {
+                    sendCurrentMessage()
+                }
+            }
+            ChatIntent.DismissPrivacyNotice -> _uiState.update { it.copy(showPrivacyNoticeSheet = false) }
         }
     }
 
@@ -143,6 +185,8 @@ class ChatViewModel(
                 messages = emptyList(),
                 composerText = "",
                 isStreaming = false,
+                isEditingMessage = false,
+                editingParentMessageId = null,
                 studyModeEnabled = sessionPreferences.studyModeDefault.value,
             )
         }
@@ -208,14 +252,73 @@ class ChatViewModel(
         }
     }
 
+    private fun renameConversation(conversationId: String, newTitle: String) {
+        val trimmed = newTitle.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            val err = sessionCoordinator.runWithSessionRetry { client ->
+                client.updateConversation(
+                    conversationId = conversationId,
+                    title = trimmed,
+                    activeLanguage = null,
+                    studyModeDefault = null,
+                )
+            }
+            if (err == null) {
+                if (_uiState.value.conversationId == conversationId) {
+                    _uiState.update { it.copy(conversationTitle = trimmed) }
+                }
+                refreshConversations(syncFirst = false)
+            }
+        }
+    }
+
+    private fun deleteConversation(conversationId: String) {
+        viewModelScope.launch {
+            val err = sessionCoordinator.runWithSessionRetry { client ->
+                client.deleteConversation(conversationId)
+            }
+            if (err == null) {
+                if (_uiState.value.conversationId == conversationId) {
+                    startNewChat()
+                }
+                refreshConversations(syncFirst = false)
+            }
+        }
+    }
+
+    private fun regenerateReply(assistantClientMsgId: String) {
+        if (_uiState.value.isStreaming) return
+        val messages = _uiState.value.messages
+        val assistantIdx = messages.indexOfFirst {
+            it.clientMsgId == assistantClientMsgId && it.role == MessageRole.ASSISTANT
+        }
+        if (assistantIdx < 0) return
+        val assistantMsg = messages[assistantIdx]
+        val userMsg = messages.subList(0, assistantIdx).lastOrNull { it.role == MessageRole.USER } ?: return
+        dispatchUserMessage(
+            text = userMsg.contentMd,
+            intent = null,
+            studyMode = _uiState.value.studyModeEnabled,
+            clearComposer = false,
+            parentMessageId = assistantMsg.serverId ?: userMsg.serverId,
+        )
+    }
+
     private fun sendCurrentMessage() {
         val text = _uiState.value.composerText.trim()
         if (text.isEmpty() || _uiState.value.isStreaming) return
+        if (!sessionPreferences.privacyNoticeAccepted.value) {
+            _uiState.update { it.copy(showPrivacyNoticeSheet = true) }
+            return
+        }
+        val parentId = _uiState.value.editingParentMessageId
         dispatchUserMessage(
             text = text,
             intent = null,
             studyMode = _uiState.value.studyModeEnabled,
             clearComposer = true,
+            parentMessageId = parentId,
         )
     }
 
@@ -227,6 +330,7 @@ class ChatViewModel(
             intent = "solve",
             studyMode = true,
             clearComposer = false,
+            parentMessageId = null,
         )
     }
 
@@ -235,6 +339,7 @@ class ChatViewModel(
         intent: String?,
         studyMode: Boolean,
         clearComposer: Boolean,
+        parentMessageId: String? = null,
     ) {
         val clientMsgId = UUID.randomUUID().toString()
         val currentState = _uiState.value
@@ -263,6 +368,8 @@ class ChatViewModel(
                 conversationId = convId,
                 conversationTitle = title,
                 composerText = if (clearComposer) "" else state.composerText,
+                isEditingMessage = if (clearComposer) false else state.isEditingMessage,
+                editingParentMessageId = if (clearComposer) null else state.editingParentMessageId,
                 isStreaming = true,
                 messages = state.messages + userItem + assistantItem,
             )
@@ -298,6 +405,7 @@ class ChatViewModel(
                     clientMsgId = clientMsgId,
                     conversationId = convId,
                     content = text,
+                    parentMessageId = parentMessageId,
                     intent = intent,
                     studyMode = studyMode,
                 ),
@@ -397,18 +505,23 @@ class ChatViewModel(
                 client.streamMessage(request).collect { event ->
                     when (event) {
                         is StreamEvent.Meta -> {
+                            sessionCoordinator.reportNetworkStatus(false)
                             isReplayStream = event.value.replayed
                             firstReplayDeltaPending = isReplayStream
                             val metaStep = event.value.studyStep
+                            val userServerId = event.value.userServerId
+                            val assistantServerId = event.value.assistantServerId
                             _uiState.update { state ->
                                 state.copy(
                                     messages = state.messages.map { msg ->
-                                        if (msg.clientMsgId == request.clientMsgId &&
-                                            msg.role == MessageRole.ASSISTANT
-                                        ) {
-                                            msg.copy(studyStep = metaStep)
-                                        } else {
-                                            msg
+                                        when {
+                                            msg.clientMsgId == request.clientMsgId &&
+                                                msg.role == MessageRole.USER ->
+                                                msg.copy(serverId = userServerId)
+                                            msg.clientMsgId == request.clientMsgId &&
+                                                msg.role == MessageRole.ASSISTANT ->
+                                                msg.copy(serverId = assistantServerId, studyStep = metaStep)
+                                            else -> msg
                                         }
                                     },
                                 )
@@ -508,6 +621,9 @@ class ChatViewModel(
 
     private fun markAssistantError(clientMsgId: String, error: SafeCoreError) {
         Log.w("RuoChat", "Assistant stream error: code=${error.code} retryable=${error.retryable} retryAfter=${error.retryAfterSec}")
+        if (error.code == CoreFailureCode.NETWORK) {
+            sessionCoordinator.reportNetworkStatus(true)
+        }
         val errRes = mapCoreError(error.code, error.retryAfterSec)
         val canRetry = error.retryable || error.code in setOf(
             CoreFailureCode.NETWORK,
@@ -574,6 +690,7 @@ class ChatViewModel(
         return ChatMessageUi(
             stableKey = "$keyPrefix:${clientMsgId ?: id}",
             clientMsgId = clientMsgId ?: id,
+            serverId = serverId,
             role = role,
             contentMd = contentMd,
             status = status,

@@ -51,6 +51,11 @@ class SessionPreferences @Inject constructor(
     )
     val studyModeDefault: StateFlow<Boolean> = _studyModeDefault.asStateFlow()
 
+    private val _privacyNoticeAccepted = MutableStateFlow(
+        prefs.getBoolean(KEY_PRIVACY_NOTICE_ACCEPTED, false),
+    )
+    val privacyNoticeAccepted: StateFlow<Boolean> = _privacyNoticeAccepted.asStateFlow()
+
     private val _userEmail = MutableStateFlow(prefs.getString(KEY_USER_EMAIL, null))
     val userEmail: StateFlow<String?> = _userEmail.asStateFlow()
 
@@ -87,6 +92,11 @@ class SessionPreferences @Inject constructor(
     fun setStudyModeDefault(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_STUDY_MODE_DEFAULT, enabled).apply()
         _studyModeDefault.value = enabled
+    }
+
+    fun acceptPrivacyNotice() {
+        prefs.edit().putBoolean(KEY_PRIVACY_NOTICE_ACCEPTED, true).apply()
+        _privacyNoticeAccepted.value = true
     }
 
     fun saveSession(userId: String, email: String, tokens: StoredTokens) {
@@ -189,6 +199,7 @@ class SessionPreferences @Inject constructor(
         private const val KEY_PREFERRED_AI_LANG = "preferred_ai_lang"
         private const val KEY_UI_LANG = "ui_lang"
         private const val KEY_STUDY_MODE_DEFAULT = "study_mode_default"
+        private const val KEY_PRIVACY_NOTICE_ACCEPTED = "privacy_notice_accepted"
         private const val KEY_BASE_URL = "base_url"
 
         fun readStoredUiLang(context: Context): String =
