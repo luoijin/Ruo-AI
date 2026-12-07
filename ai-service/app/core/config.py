@@ -39,6 +39,9 @@ class Settings(BaseSettings):
     GEMINI_FALLBACK_MODEL: str | None = Field(
         default="gemini-3.5-flash"
     )  # verified live 2026-12-07 with MINIMAL thinking
+    GEMINI_EMBEDDING_MODEL: str = Field(default="gemini-embedding-001")  # verified live 2026-12-08
+    GEMINI_EMBEDDING_DIM: int = Field(default=768, ge=64, le=3072)
+    GEMINI_TRANSCRIBE_MODEL: str = Field(default="gemini-3.5-transcribe")  # verified live 2026-12-08
     GEMINI_THINKING_LEVEL: str | None = Field(default=None)
     SSE_KEEPALIVE_INTERVAL_SECONDS: int = Field(default=15, ge=0)
 

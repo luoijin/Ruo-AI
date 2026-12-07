@@ -1,3 +1,6 @@
+from app.documents.isolation import INJECTION_ISOLATION_SYSTEM_RULE
+
+
 def _language_instruction(reply_language: str) -> str:
     instructions = {
         "en": (
@@ -73,6 +76,7 @@ def build_system_instruction(
     reply_language: str,
     study_step: int | None,
     intent: str | None = None,
+    document_context: str | None = None,
 ) -> str:
     parts = [
         "You are Ruo, a patient, accurate AI study assistant for students.",
@@ -84,4 +88,14 @@ def build_system_instruction(
         parts.append(intent_block)
     if study_step is not None:
         parts.append(_study_instruction(study_step))
+    if document_context:
+        parts.append(INJECTION_ISOLATION_SYSTEM_RULE)
+        parts.append(
+            "DOCUMENT RESPONSE POLICY:\n"
+            "- Begin any document extraction or summary by introducing its detected category/topic clearly, "
+            "for example: 'This document talks about **<Category>**:' (localized naturally if replying in Filipino/Cebuano).\n"
+            "- If the user asks for the extracted text as text or PDF, provide the extracted text cleanly and "
+            "include the attachment's export_txt / export_pdf download path.\n\n"
+            f"ATTACHED DOCUMENT CONTEXT:\n{document_context}"
+        )
     return "\n\n".join(parts)

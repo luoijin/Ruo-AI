@@ -9,6 +9,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.attachments.service import build_attachment_context_and_citations
 from app.conversations.schemas import (
     ConversationCreate,
     ConversationResponse,
@@ -498,10 +499,17 @@ async def stream_chat_messages(
 
     reply_language = assistant_msg.language or conv.active_language or "en"
     study_step = assistant_msg.study_step
+    document_context, citations = await build_attachment_context_and_citations(
+        session,
+        user_id=user_id,
+        attachment_ids=req.attachment_ids,
+        query=req.content,
+    )
     system_instruction = build_system_instruction(
         reply_language=reply_language,
         study_step=study_step,
         intent=req.intent,
+        document_context=document_context,
     )
 
     collected_content: list[str] = []
@@ -576,9 +584,12 @@ async def stream_chat_messages(
             yield _sse("meta", _build_meta(settings.GEMINI_CHAT_MODEL, False))
 
         assistant_msg.content_md = "".join(collected_content)
+        assistant_msg.citations_json = json.dumps(citations) if citations else None
         assistant_msg.status = "complete"
         assistant_msg.updated_at = datetime.now(UTC).replace(tzinfo=None)
         await session.commit()
+        for citation in citations:
+            yield _sse("citation", citation)
         yield _sse(
             "done",
             {
