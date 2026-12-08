@@ -3,7 +3,7 @@
 - **Purpose:** Tell users plainly what Ruo AI collects, why, who receives it and what they can do.
 - **Audience:** Users, the owner, and a legal reviewer.
 - **Status:** NOT legal advice.
-- **Last updated:** 2026-12-08
+- **Last updated:** 2026-12-09
 - **Related docs:** [SECURITY_PRIVACY](../SECURITY_PRIVACY.md), [TERMS_OF_USE](TERMS_OF_USE.md), [IN_APP_NOTICES](IN_APP_NOTICES.md)
 
 > **Demo notice:** This is a draft for the demo build, not legal advice and not approved for publication. It describes only currently shipped behavior. Age and consent rules, server-side deletion periods, and public policy hosting are not finalized.
@@ -30,9 +30,9 @@ To provide the chat service, keep your conversation history, show the right lang
 - We share data when the law requires it, or to protect users and the service.
 
 ## 5. Where your data is stored and for how long
-- **On your device:** conversations and drafts are stored in an encrypted local database. Signing out removes the local copy from the device.
+- **On your device:** conversations and drafts are stored in an encrypted local database. Original attachments are kept in an encrypted, app-private cache until you delete the conversation or sign out. The cache is limited to 250 MB (250,000,000 bytes); when it is full, new attachment uploads are blocked until you free space by deleting a conversation. Signing out removes the local copy from the device.
 - **On Ruo AI's server:** your account, conversations, and messages are stored to provide the service. Deleting a conversation hides it from normal lists; a permanent server-side deletion period is not set for this demo. In-app account deletion is not available. Contact ruoai.support@gmail.com to request account or data deletion.
-- **Uploaded files or images:** raw uploads are purged after processing or within 24 hours, whichever comes first. Extracted text and document indexes may remain with the related conversation until it is deleted.
+- **Uploaded files or images:** the server purges raw uploads after processing or within 24 hours, whichever comes first. An encrypted copy stays on your device until the related conversation is deleted or you sign out. Extracted text and document indexes may remain with the related conversation until it is deleted.
 - Backup retention details are not finalized for this demo.
 
 ## 6. Security

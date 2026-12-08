@@ -75,7 +75,7 @@
 
     <!-- Privacy & About -->
     <string name="privacy_sheet_title">before you start.</string>
-    <string name="privacy_notice_body">Your messages and selected photos or files are sent to Ruo AI\'s server for chat and document processing. Relevant content may also be sent to Google\'s Gemini API to generate replies. Voice recordings are sent to the server for transcription, and the transcript is placed in the composer for you to review before sending. On the free tier, Google may use submitted content to improve its products. Please don\'t enter sensitive personal information such as passwords, ID numbers or health details.</string>
+    <string name="privacy_notice_body">Your messages and selected photos or files are sent to Ruo AI\'s server for chat and document processing. Relevant content may also be sent to Google\'s Gemini API to generate replies. An encrypted copy of each attachment remains on this device until you delete its conversation or sign out. The cache is limited to 250 MB and blocks new uploads when full. Voice recordings are sent to the server for transcription, and the transcript is placed in the composer for you to review before sending. On the free tier, Google may use submitted content to improve its products. Please don\'t enter sensitive personal information such as passwords, ID numbers or health details.</string>
     <string name="privacy_sheet_accept">i understand</string>
     <string name="privacy_sheet_more">read the full policy</string>
 
@@ -150,8 +150,16 @@
     <string name="mic_permission_denied">Microphone permission is needed for voice input.</string>
     <string name="attachment_too_large">File is too large (max 15 MB).</string>
     <string name="transcribe_failed">Couldn\'t transcribe audio. Try again.</string>
-    <string name="export_text">Export as text</string>
     <string name="export_pdf">Export as PDF</string>
-    <string name="export_chooser_title">Export document</string>
     <string name="export_failed">Couldn\'t export the document. Try again.</string>
+    <string name="attachment_cache_full">Encrypted attachment storage is full (250 MB). Delete a conversation to add more files.</string>
+    <string name="attachment_cache_failed">Couldn\'t save or remove this attachment securely. Try again.</string>
+    <string name="conversation_load_failed">Couldn\'t load this conversation. Check your connection and try again.</string>
+    <string name="attachment_preview_failed">Couldn\'t load this attachment.</string>
+    <string name="attachment_saved">File saved.</string>
+    <string name="attachment_copy_text">Copy Text</string>
+    <string name="attachment_pdf_preview_unavailable">A preview isn\'t available for this PDF.</string>
+    <string name="attachment_page_indicator">Page %1$d of %2$d</string>
+    <string name="cd_download_attachment">Download original file</string>
+    <string name="cd_close_attachment_viewer">Close attachment preview</string>
 </resources>

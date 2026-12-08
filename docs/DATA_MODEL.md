@@ -3,7 +3,7 @@
 - **Purpose:** Define PostgreSQL + pgvector tables, indexes, the local SQLCipher schema, sync rules and storage hygiene.
 - **Audience:** Backend and client engineers, agents.
 - **Status:** Draft
-- **Last updated:** 2026-11-25
+- **Last updated:** 2026-12-09
 - **Related docs:** [API_CONTRACT](API_CONTRACT.md), [RUST_CORE](RUST_CORE.md), [SECURITY_PRIVACY](SECURITY_PRIVACY.md), [ADR-0007](decisions/ADR-0007-postgres-queue-and-quotas.md)
 
 ## PostgreSQL + pgvector [v1]
@@ -33,7 +33,12 @@
 An in-process worker claims rows from `processing_jobs` using row locking (`FOR UPDATE SKIP LOCKED` style) with a heartbeat; stale jobs are recovered after restarts ([ADR-0007](decisions/ADR-0007-postgres-queue-and-quotas.md)).
 
 ## Local SQLCipher schema [v1]
-Mirrors conversations and messages, plus `attachment_cache`, `drafts` (per conversation) and `outbox`. Schema migrations are versioned and run on open; key loss on app update is mitigated by a Keystore-held key and tested migrations.
+Mirrors conversations and messages, plus `drafts` (per conversation) and `outbox`. Schema migrations are versioned and run on open; key loss on app update is mitigated by a Keystore-held key and tested migrations.
+
+## Device attachment cache [v1]
+- Original attachments are stored in an app-private, no-backup file cache. Each file and the manifest containing its attachment ID, conversation ID, client message ID, filename, MIME type, and size are encrypted with AES-256-GCM using a key held by Android Keystore.
+- The cache is capped at 250 MB (250,000,000 bytes). Capacity is checked before upload; when full, new attachment uploads are blocked until space is freed. Existing files are not automatically evicted.
+- Deleting a conversation deletes its cached originals; signing out clears the cache. This app-side manifest is separate from the Rust SQLCipher schema.
 
 ## Sync and conflict rules [v1]
 - Server is the source of truth for sent messages.
@@ -44,4 +49,4 @@ Mirrors conversations and messages, plus `attachment_cache`, `drafts` (per conve
 - Multi-device sync is [v2] and out of scope.
 
 ## Storage hygiene [v1]
-Raw files and chunks exist only while needed: purge after processing or within 24 hours. Only extracted text and embeddings persist. Deleting an attachment or conversation removes its chunks. Orphaned chunks are swept on a schedule. Retention rules: [SECURITY_PRIVACY](SECURITY_PRIVACY.md).
+Server-side raw files and chunks exist only while needed: purge after processing or within 24 hours. Encrypted device copies of uploaded attachments remain until conversation deletion or sign-out, subject to the 250 MB cache cap. Only extracted text and embeddings persist server-side. Deleting an attachment or conversation removes its chunks. Orphaned chunks are swept on a schedule. Retention rules: [SECURITY_PRIVACY](SECURITY_PRIVACY.md).
