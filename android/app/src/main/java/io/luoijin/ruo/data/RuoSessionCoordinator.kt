@@ -182,13 +182,23 @@ class RuoSessionCoordinator @Inject constructor(
         val userId = sessionPreferences.currentUserId()
         val tokens = sessionPreferences.readTokens()
             ?: return MediaResult.Error(MediaFailure(MediaFailureCode.UNAUTHENTICATED))
+        var firstCreatedAttachmentId: String? = null
         val first = mediaApiClient.uploadAttachment(
             baseUrl = sessionPreferences.baseUrl,
             accessToken = tokens.accessToken,
             filename = filename,
             mimeType = mimeType,
             bytes = bytes,
+            onAttachmentCreated = { attachmentId ->
+                firstCreatedAttachmentId = attachmentId
+                if (userId != null) {
+                    sessionPreferences.recordPendingAttachmentDeletion(userId, attachmentId)
+                }
+            },
         )
+        if (userId != null && first is MediaResult.Error && first.failure.attachmentIdToDelete == null) {
+            firstCreatedAttachmentId?.let { sessionPreferences.clearPendingAttachmentDeletion(userId, it) }
+        }
         val orphanedAttachmentId = (first as? MediaResult.Error)?.failure?.attachmentIdToDelete
         if (userId != null && orphanedAttachmentId != null) {
             sessionPreferences.recordPendingAttachmentDeletion(userId, orphanedAttachmentId)
@@ -227,18 +237,29 @@ class RuoSessionCoordinator @Inject constructor(
                 }
             }
         }
+        var retriedCreatedAttachmentId: String? = null
         val retried = mediaApiClient.uploadAttachment(
             baseUrl = sessionPreferences.baseUrl,
             accessToken = refreshed.accessToken,
             filename = filename,
             mimeType = mimeType,
             bytes = bytes,
+            onAttachmentCreated = { attachmentId ->
+                retriedCreatedAttachmentId = attachmentId
+                if (userId != null) {
+                    sessionPreferences.recordPendingAttachmentDeletion(userId, attachmentId)
+                }
+            },
         )
-        val retriedOrphanedAttachmentId = (retried as? MediaResult.Error)?.failure?.attachmentIdToDelete
-        if (userId != null && retriedOrphanedAttachmentId != null) {
-            sessionPreferences.recordPendingAttachmentDeletion(userId, retriedOrphanedAttachmentId)
+        if (userId != null && retried is MediaResult.Error && retried.failure.attachmentIdToDelete == null) {
+            retriedCreatedAttachmentId?.let { sessionPreferences.clearPendingAttachmentDeletion(userId, it) }
         }
         return retried.also(::updateMediaStatus)
+    }
+
+    fun acknowledgeUploadedAttachment(attachmentId: String) {
+        val userId = sessionPreferences.currentUserId() ?: return
+        sessionPreferences.clearPendingAttachmentDeletion(userId, attachmentId)
     }
 
     suspend fun deleteAttachment(attachmentId: String): MediaResult<Unit> {

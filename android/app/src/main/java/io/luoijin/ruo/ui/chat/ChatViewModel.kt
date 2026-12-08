@@ -320,6 +320,7 @@ class ChatViewModel(
                                 },
                             )
                         }
+                        sessionCoordinator.acknowledgeUploadedAttachment(result.value.id)
                     }
                 }
                 is MediaResult.Error -> {

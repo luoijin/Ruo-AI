@@ -77,6 +77,7 @@ class MediaApiClient @Inject constructor() {
         filename: String,
         mimeType: String,
         bytes: ByteArray,
+        onAttachmentCreated: (String) -> Unit = {},
     ): MediaResult<UploadedAttachment> = withContext(Dispatchers.IO) {
         if (bytes.isEmpty() || bytes.size > MAX_UPLOAD_BYTES) {
             return@withContext MediaResult.Error(MediaFailure(MediaFailureCode.PAYLOAD_TOO_LARGE))
@@ -102,6 +103,7 @@ class MediaApiClient @Inject constructor() {
             is MediaResult.Error -> return@withContext initResult
             is MediaResult.Success -> initResult.value
         }
+        onAttachmentCreated(created.id)
 
         var offset = 0
         var chunkIndex = 0

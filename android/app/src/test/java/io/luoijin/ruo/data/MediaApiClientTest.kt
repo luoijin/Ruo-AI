@@ -50,6 +50,7 @@ class MediaApiClientTest {
     @Test
     fun `uploadAttachment chunks payloads larger than 2MB and sets bearer auth`() = runBlocking {
         val seenChunks = mutableListOf<Pair<String, Int>>()
+        var createdAttachmentId: String? = null
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/v1/attachments/init") { exchange ->
             assertEquals("POST", exchange.requestMethod)
@@ -61,6 +62,7 @@ class MediaApiClientTest {
             exchange.responseBody.use { it.write(resp) }
         }
         server.createContext("/v1/attachments/att-123/chunk") { exchange ->
+            assertEquals("att-123", createdAttachmentId)
             assertEquals("PUT", exchange.requestMethod)
             assertEquals("Bearer test-token", exchange.requestHeaders.getFirst("Authorization"))
             val chunkBytes = exchange.requestBody.readBytes()
@@ -82,6 +84,7 @@ class MediaApiClientTest {
                 filename = "big.pdf",
                 mimeType = "application/pdf",
                 bytes = data,
+                onAttachmentCreated = { createdAttachmentId = it },
             )
             assertTrue(result is MediaResult.Success)
             val uploaded = (result as MediaResult.Success).value
