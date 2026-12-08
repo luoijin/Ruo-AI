@@ -4,12 +4,12 @@
     <string name="back">Back</string>
 
     <!-- Sign in -->
-    <string name="sign_in_title">sign in.</string>
+    <string name="sign_in_title">Sign in</string>
     <string name="sign_in_subtitle">Sign in with your email to start studying.</string>
     <string name="email_placeholder">Email address</string>
     <string name="invite_code_placeholder">Invite code (first-time users)</string>
     <string name="send_code">Send code</string>
-    <string name="verify_title">verify.</string>
+    <string name="verify_title">Verify</string>
     <string name="verify_subtitle">Enter the 6-digit code sent to %1$s</string>
     <string name="code_placeholder">6-digit code</string>
     <string name="verify_button">Verify</string>
@@ -39,7 +39,7 @@
     <string name="default_conversation_title">New chat</string>
 
     <!-- Chat -->
-    <string name="empty_greeting">how can i help.</string>
+    <string name="empty_greeting">How can I help?</string>
     <string name="composer_placeholder">Ask anything…</string>
     <string name="cd_send_message">Send message</string>
     <string name="cd_stop_streaming">Stop generating</string>
@@ -75,7 +75,7 @@
 
     <!-- Privacy & About -->
     <string name="privacy_sheet_title">before you start.</string>
-    <string name="privacy_notice_body">Your messages and selected photos or files are sent to Ruo AI\'s server for chat and document processing. Relevant content may also be sent to Google\'s Gemini API to generate replies. An encrypted copy of each attachment remains on this device until you delete its conversation or sign out. The cache is limited to 250 MB and blocks new uploads when full. Voice recordings are sent to the server for transcription, and the transcript is placed in the composer for you to review before sending. On the free tier, Google may use submitted content to improve its products. Please don\'t enter sensitive personal information such as passwords, ID numbers or health details.</string>
+    <string name="privacy_notice_body">Your messages and selected photos or files are sent to Ruo AI\'s server for chat and document processing. Relevant content may also be sent to Google\'s Gemini API to generate replies. Original attachments remain on your account (up to 250 MB total) so you can view them after signing in again; deleting your account removes them. Signing out clears only this device\'s encrypted cache. Voice recordings are sent to the server for transcription, and the transcript is placed in the composer for you to review before sending. On the free tier, Google may use submitted content to improve its products. Please don\'t enter sensitive personal information such as passwords, ID numbers or health details.</string>
     <string name="privacy_sheet_accept">i understand</string>
     <string name="privacy_sheet_more">read the full policy</string>
 
@@ -104,7 +104,7 @@
     <string name="search_empty">No matching conversations.</string>
 
     <!-- Settings -->
-    <string name="settings_title">settings</string>
+    <string name="settings_title">Settings</string>
     <string name="settings_section_appearance">APPEARANCE</string>
     <string name="settings_section_study_language">STUDY &amp; LANGUAGE</string>
     <string name="settings_section_account">ACCOUNT</string>
@@ -114,23 +114,30 @@
     <string name="settings_study_mode_subtitle">Start new chats with step-by-step hints</string>
     <string name="settings_app_language">App language</string>
     <string name="response_language_title">response language.</string>
-    <string name="app_language_title">app language</string>
+    <string name="app_language_title">Language</string>
     <string name="settings_section_about">ABOUT</string>
     <string name="settings_about">About</string>
     <string name="settings_privacy_policy">Privacy policy</string>
     <string name="settings_terms">Terms of use</string>
     <string name="settings_signout_title">sign out?</string>
-    <string name="settings_signout_body">This removes the local copy of your conversations from this device. Messages that have not been sent will be lost.</string>
+    <string name="settings_signout_body">This removes the local copy of your conversations and attachment cache from this device. Your account conversations and attachments remain available after you sign in again. Messages that have not been sent will be lost.</string>
     <string name="settings_about_licenses">Open source licenses</string>
     <string name="legal_draft_label">DRAFT - DEMO BUILD</string>
-    <string name="privacy_title">privacy policy</string>
-    <string name="terms_title">terms of use</string>
-    <string name="about_licenses_title">open source licenses</string>
-    <string name="about_title">about</string>
+    <string name="privacy_title">Privacy policy</string>
+    <string name="terms_title">Terms of use</string>
+    <string name="about_licenses_title">Open source licenses</string>
+    <string name="about_title">About</string>
     <string name="about_app_name">Ruo AI for Android</string>
     <string name="about_licenses_body">Plus Jakarta Sans (SIL Open Font License 1.1)\nSolar Icons by 480 Design (CC BY 4.0)\nSQLCipher (BSD-style)\nUniFFI (MPL-2.0)</string>
     <string name="settings_sign_out">Sign out</string>
-    <string name="theme_title">theme</string>
+    <string name="settings_delete_account">Delete account</string>
+    <string name="settings_delete_account_title">Delete your account?</string>
+    <string name="settings_delete_account_body">This deletes your account, conversations, messages, and attached files from Ruo AI\'s active systems. This cannot be undone. Database-backup retention is not finalized.</string>
+    <string name="settings_delete_account_confirm">Delete account</string>
+    <string name="settings_delete_account_progress">Deleting your account…</string>
+    <string name="account_delete_failed">Couldn\'t delete your account. Try again.</string>
+    <string name="account_delete_network_error">Couldn\'t reach the server. Your account was not deleted; check your connection and try again.</string>
+    <string name="theme_title">Theme</string>
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
@@ -153,6 +160,7 @@
     <string name="export_pdf">Export as PDF</string>
     <string name="export_failed">Couldn\'t export the document. Try again.</string>
     <string name="attachment_cache_full">Encrypted attachment storage is full (250 MB). Delete a conversation to add more files.</string>
+    <string name="attachment_storage_full">Account attachment storage is full (250 MB). Delete a conversation to upload more files.</string>
     <string name="attachment_cache_failed">Couldn\'t save or remove this attachment securely. Try again.</string>
     <string name="conversation_load_failed">Couldn\'t load this conversation. Check your connection and try again.</string>
     <string name="attachment_preview_failed">Couldn\'t load this attachment.</string>

@@ -1,10 +1,14 @@
 package io.luoijin.ruo.data
 
 import io.luoijin.ruo.BuildConfig
+import kotlinx.coroutines.runBlocking
+import com.sun.net.httpserver.HttpServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.InetSocketAddress
+import java.nio.charset.StandardCharsets
 
 class AuthApiClientTest {
     @Test
@@ -41,5 +45,30 @@ class AuthApiClientTest {
             """{"code":"TOKEN_REVOKED"}""",
         )
         assertEquals(AuthFailureCode.UNAUTHENTICATED, tokenErr.code)
+    }
+
+    @Test
+    fun deleteMeUsesAuthenticatedDeleteRequest() = runBlocking {
+        var deleted = false
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/v1/me") { exchange ->
+            assertEquals("DELETE", exchange.requestMethod)
+            assertEquals("Bearer account-token", exchange.requestHeaders.getFirst("Authorization"))
+            deleted = true
+            val response = """{"status":"ok"}""".toByteArray(StandardCharsets.UTF_8)
+            exchange.sendResponseHeaders(200, response.size.toLong())
+            exchange.responseBody.use { it.write(response) }
+        }
+        server.start()
+        try {
+            val result = AuthApiClient().deleteMe(
+                baseUrl = "http://127.0.0.1:${server.address.port}",
+                accessToken = "account-token",
+            )
+            assertTrue(result is AuthResult.Success)
+            assertTrue(deleted)
+        } finally {
+            server.stop(0)
+        }
     }
 }

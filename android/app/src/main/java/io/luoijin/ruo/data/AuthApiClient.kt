@@ -134,6 +134,18 @@ class AuthApiClient @Inject constructor() {
         )
     }
 
+    suspend fun deleteMe(
+        baseUrl: String,
+        accessToken: String,
+    ): AuthResult<Unit> = requestJson(
+        baseUrl = baseUrl,
+        method = "DELETE",
+        path = "/v1/me",
+        accessToken = accessToken,
+        payload = null,
+        parse = {},
+    )
+
     private fun parseAuthUser(json: JSONObject): AuthUser = AuthUser(
         id = json.getString("id"),
         email = json.getString("email"),

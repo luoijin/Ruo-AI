@@ -2,6 +2,9 @@ package io.luoijin.ruo.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.luoijin.ruo.R
+import io.luoijin.ruo.data.AuthFailureCode
+import io.luoijin.ruo.data.AuthResult
 import io.luoijin.ruo.data.RuoSessionCoordinator
 import io.luoijin.ruo.data.SessionPreferences
 import io.luoijin.ruo.data.ThemeMode
@@ -21,10 +24,14 @@ data class SettingsUiState(
     val studyModeDefault: Boolean = false,
     val userEmail: String? = null,
     val showSignOutDialog: Boolean = false,
+    val showDeleteAccountDialog: Boolean = false,
+    val isDeletingAccount: Boolean = false,
+    val accountErrorRes: Int? = null,
 )
 
 sealed interface SettingsEffect {
     data object SignedOut : SettingsEffect
+    data object AccountDeleted : SettingsEffect
 }
 
 class SettingsViewModel(
@@ -94,6 +101,27 @@ class SettingsViewModel(
         viewModelScope.launch {
             sessionCoordinator.signOut()
             _effects.emit(SettingsEffect.SignedOut)
+        }
+    }
+
+    fun setDeleteAccountDialogVisible(visible: Boolean) {
+        _uiState.update { it.copy(showDeleteAccountDialog = visible, accountErrorRes = null) }
+    }
+
+    fun confirmDeleteAccount() {
+        _uiState.update { it.copy(showDeleteAccountDialog = false, isDeletingAccount = true, accountErrorRes = null) }
+        viewModelScope.launch {
+            when (val result = sessionCoordinator.deleteAccount()) {
+                is AuthResult.Success -> _effects.emit(SettingsEffect.AccountDeleted)
+                is AuthResult.Error -> {
+                    val message = if (result.failure.code == AuthFailureCode.NETWORK) {
+                        R.string.account_delete_network_error
+                    } else {
+                        R.string.account_delete_failed
+                    }
+                    _uiState.update { it.copy(isDeletingAccount = false, accountErrorRes = message) }
+                }
+            }
         }
     }
 }

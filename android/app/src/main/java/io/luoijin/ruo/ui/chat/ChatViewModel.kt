@@ -17,6 +17,7 @@ import io.luoijin.ruo.core.rustbridge.SafeCoreError
 import io.luoijin.ruo.core.rustbridge.StreamEvent
 import io.luoijin.ruo.data.AttachmentCacheStoreResult
 import io.luoijin.ruo.data.CachedAttachment
+import io.luoijin.ruo.data.ConversationAttachment
 import io.luoijin.ruo.data.MediaFailureCode
 import io.luoijin.ruo.data.MediaResult
 import io.luoijin.ruo.data.RuoSessionCoordinator
@@ -80,6 +81,7 @@ data class ChatAttachmentUi(
     val attachmentId: String,
     val cacheId: String? = null,
     val mimeType: String = "application/octet-stream",
+    val originalAvailable: Boolean = true,
 )
 
 enum class AttachmentUploadStatus {
@@ -126,7 +128,12 @@ sealed interface ChatIntent {
     data class TranscribeAudio(val audioFile: File, val mimeType: String = "audio/mp4") : ChatIntent
     data class ShowErrorMessage(@StringRes val messageRes: Int) : ChatIntent
     data class ExportAttachment(val attachmentId: String, val format: String) : ChatIntent
-    data class DownloadAttachment(val cacheId: String, val filename: String, val mimeType: String) : ChatIntent
+    data class DownloadAttachment(
+        val attachmentId: String,
+        val cacheId: String?,
+        val filename: String,
+        val mimeType: String,
+    ) : ChatIntent
     data object SendMessage : ChatIntent
     data object StopStreaming : ChatIntent
     data object NewChat : ChatIntent
@@ -240,7 +247,7 @@ class ChatViewModel(
             }
             is ChatIntent.ExportAttachment -> exportAttachment(intent.attachmentId, intent.format)
             is ChatIntent.DownloadAttachment ->
-                downloadAttachment(intent.cacheId, intent.filename, intent.mimeType)
+                downloadAttachment(intent.attachmentId, intent.cacheId, intent.filename, intent.mimeType)
             ChatIntent.SendMessage -> sendCurrentMessage()
             ChatIntent.StopStreaming -> stopStreaming()
             ChatIntent.NewChat -> startNewChat()
@@ -463,10 +470,10 @@ class ChatViewModel(
                             },
                         )
                     }
-                    val errRes = if (result.failure.code == MediaFailureCode.PAYLOAD_TOO_LARGE) {
-                        R.string.attachment_too_large
-                    } else {
-                        R.string.attachment_status_failed
+                    val errRes = when (result.failure.code) {
+                        MediaFailureCode.PAYLOAD_TOO_LARGE -> R.string.attachment_too_large
+                        MediaFailureCode.STORAGE_QUOTA_EXCEEDED -> R.string.attachment_storage_full
+                        else -> R.string.attachment_status_failed
                     }
                     _effects.emit(ChatEffect.ShowMessage(errRes))
                 }
@@ -601,24 +608,41 @@ class ChatViewModel(
         }
     }
 
-    private fun downloadAttachment(cacheId: String, filename: String, mimeType: String) {
+    private fun downloadAttachment(
+        attachmentId: String,
+        cacheId: String?,
+        filename: String,
+        mimeType: String,
+    ) {
         viewModelScope.launch {
-            try {
-                val bytes = sessionCoordinator.readCachedAttachment(cacheId)
-                if (bytes == null) {
-                    _effects.emit(ChatEffect.ShowMessage(R.string.attachment_preview_failed))
-                    return@launch
-                }
-                _effects.emit(ChatEffect.SaveDocument(filename, mimeType, bytes))
-            } catch (error: IOException) {
-                Log.e("RuoChat", "Could not read cached attachment for download", error)
+            val bytes = loadAttachment(attachmentId, cacheId)
+            if (bytes == null) {
                 _effects.emit(ChatEffect.ShowMessage(R.string.attachment_preview_failed))
+            } else {
+                _effects.emit(ChatEffect.SaveDocument(filename, mimeType, bytes))
             }
         }
     }
 
-    suspend fun loadCachedAttachment(cacheId: String): ByteArray? =
-        sessionCoordinator.readCachedAttachment(cacheId)
+    suspend fun loadAttachment(attachmentId: String, cacheId: String?): ByteArray? {
+        if (!cacheId.isNullOrBlank()) {
+            try {
+                sessionCoordinator.readCachedAttachment(cacheId)?.let { return it }
+            } catch (error: IOException) {
+                Log.w("RuoChat", "Could not read local attachment cache; trying the account copy", error)
+            }
+        }
+        return when (val result = sessionCoordinator.getAttachmentOriginal(attachmentId)) {
+            is MediaResult.Success -> result.value.bytes
+            is MediaResult.Error -> {
+                if (result.failure.code == MediaFailureCode.UNAUTHENTICATED) {
+                    sessionCoordinator.signOut()
+                    _effects.emit(ChatEffect.SignedOut)
+                }
+                null
+            }
+        }
+    }
 
     private fun openConversation(conversationId: String?) {
         if (conversationId == null) {
@@ -653,14 +677,27 @@ class ChatViewModel(
                 val selected = conversations.firstOrNull { it.id == conversationId }
                 val newestFirst = client.listMessages(conversationId, limit = 100u)
                     .map { it.toUi() }
-                val attachmentRecords = sessionCoordinator.cachedAttachmentsForConversation(conversationId)
-                val attachmentsByMessage = attachmentRecords
+                val localAttachmentRecords = sessionCoordinator.cachedAttachmentsForConversation(conversationId)
+                val localAttachmentsByMessage = localAttachmentRecords
                     .filter { it.attachmentId != null && it.messageClientMsgId != null }
                     .groupBy { requireNotNull(it.messageClientMsgId) }
                     .mapValues { (_, attachments) -> attachments.map { it.toUi() } }
+                val remoteAttachments = when (
+                    val result = sessionCoordinator.listConversationAttachments(conversationId)
+                ) {
+                    is MediaResult.Success -> result.value
+                    is MediaResult.Error -> emptyList()
+                }
+                val remoteAttachmentsByMessage = remoteAttachments
+                    .groupBy { it.clientMsgId }
+                    .mapValues { (_, attachments) -> attachments.map { it.toUi() } }
                 val messages = orderLoadedConversationMessages(newestFirst).map { message ->
                     if (message.role == MessageRole.USER) {
-                        message.copy(attachments = attachmentsByMessage[message.clientMsgId].orEmpty())
+                        val attachments = (
+                            remoteAttachmentsByMessage[message.clientMsgId].orEmpty() +
+                                localAttachmentsByMessage[message.clientMsgId].orEmpty()
+                            ).distinctBy { it.attachmentId }
+                        message.copy(attachments = attachments)
                     } else {
                         message
                     }
@@ -1225,5 +1262,12 @@ class ChatViewModel(
         attachmentId = requireNotNull(attachmentId),
         cacheId = cacheId,
         mimeType = mimeType,
+    )
+
+    private fun ConversationAttachment.toUi(): ChatAttachmentUi = ChatAttachmentUi(
+        name = filename,
+        attachmentId = attachmentId,
+        mimeType = mimeType,
+        originalAvailable = originalAvailable,
     )
 }

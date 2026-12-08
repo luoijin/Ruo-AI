@@ -837,7 +837,7 @@ fun RuoEmptyState(
         }
         Text(
             text = title,
-            style = RuoTheme.typography.heroTitle,
+            style = RuoTheme.typography.screenTitle,
             color = colors.ink,
         )
         if (!subtitle.isNullOrBlank()) {

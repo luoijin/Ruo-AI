@@ -71,11 +71,11 @@ internal fun ChatAttachmentPreview(
 ) {
     val colors = RuoTheme.colors
     val cacheId = attachment.cacheId
-    if (attachment.mimeType.startsWith("image/") && cacheId != null) {
-        var image by remember(cacheId) { mutableStateOf<ImageBitmap?>(null) }
-        LaunchedEffect(cacheId) {
+    if (attachment.mimeType.startsWith("image/")) {
+        var image by remember(attachment.attachmentId) { mutableStateOf<ImageBitmap?>(null) }
+        LaunchedEffect(attachment.attachmentId, cacheId) {
             try {
-                val bytes = viewModel.loadCachedAttachment(cacheId)
+                val bytes = viewModel.loadAttachment(attachment.attachmentId, cacheId)
                 image = bytes?.let {
                     withContext(Dispatchers.IO) {
                         BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap()
@@ -122,7 +122,7 @@ internal fun ChatAttachmentPreview(
                 .clip(RuoTheme.shapes.pill)
                 .background(colors.surfaceMuted)
                 .clickable(
-                    enabled = attachment.mimeType == "application/pdf" && cacheId != null,
+                    enabled = attachment.mimeType == "application/pdf" && attachment.attachmentId.isNotBlank(),
                     role = Role.Button,
                     onClick = onOpen,
                 )
@@ -153,11 +153,11 @@ internal fun ChatAttachmentViewer(
 ) {
     val colors = RuoTheme.colors
     val cacheId = attachment.cacheId
-    var fileBytes by remember(cacheId) { mutableStateOf<ByteArray?>(null) }
-    var loadFailed by remember(cacheId) { mutableStateOf(false) }
-    LaunchedEffect(cacheId) {
+    var fileBytes by remember(attachment.attachmentId) { mutableStateOf<ByteArray?>(null) }
+    var loadFailed by remember(attachment.attachmentId) { mutableStateOf(false) }
+    LaunchedEffect(attachment.attachmentId, cacheId) {
         try {
-            fileBytes = cacheId?.let { viewModel.loadCachedAttachment(it) }
+            fileBytes = viewModel.loadAttachment(attachment.attachmentId, cacheId)
             loadFailed = fileBytes == null
         } catch (_: IOException) {
             loadFailed = true
@@ -189,7 +189,7 @@ internal fun ChatAttachmentViewer(
                         icon = RuoIcons.Download,
                         description = stringResource(R.string.cd_download_attachment),
                         onClick = onDownload,
-                        enabled = cacheId != null,
+                        enabled = attachment.attachmentId.isNotBlank(),
                     )
                 } else {
                     Spacer(modifier = Modifier.weight(1f))
@@ -197,7 +197,7 @@ internal fun ChatAttachmentViewer(
                         icon = RuoIcons.Download,
                         description = stringResource(R.string.cd_download_attachment),
                         onClick = onDownload,
-                        enabled = cacheId != null,
+                        enabled = attachment.attachmentId.isNotBlank(),
                     )
                     ViewerIconButton(
                         icon = RuoIcons.Close,
@@ -245,7 +245,7 @@ internal fun ChatAttachmentViewer(
                 }
                 attachment.mimeType == "application/pdf" -> {
                     PdfAttachmentPages(
-                        cacheId = requireNotNull(cacheId),
+                        attachmentId = attachment.attachmentId,
                         bytes = requireNotNull(fileBytes),
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                     )
@@ -322,12 +322,12 @@ private fun AttachmentPreviewError(
 
 @Composable
 private fun PdfAttachmentPages(
-    cacheId: String,
+    attachmentId: String,
     bytes: ByteArray,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val pageCount by produceState<Int?>(null, cacheId) {
+    val pageCount by produceState<Int?>(null, attachmentId) {
         value = withContext(Dispatchers.IO) {
             try {
                 withTemporaryPdf(context.cacheDir, bytes) { renderer -> renderer.pageCount }
@@ -353,7 +353,7 @@ private fun PdfAttachmentPages(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items((0 until requireNotNull(pageCount)).toList()) { pageIndex ->
-                val bitmap by produceState<ImageBitmap?>(null, cacheId, pageIndex) {
+                val bitmap by produceState<ImageBitmap?>(null, attachmentId, pageIndex) {
                     value = withContext(Dispatchers.IO) {
                         try {
                             renderPdfPage(context.cacheDir, bytes, pageIndex)?.asImageBitmap()
