@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.attachments.service import validate_message_attachments
 from app.conversations.schemas import (
     ConversationCreate,
     ConversationResponse,
@@ -123,6 +124,11 @@ async def post_message_stream(
     session: AsyncSession = Depends(get_db_session),
 ):
     user_id = await get_current_user_id(request)
+    await validate_message_attachments(
+        session,
+        user_id=user_id,
+        attachment_ids=data.attachment_ids,
+    )
     generator = stream_chat_messages(session, user_id, conversation_id, data)
     return StreamingResponse(
         generator,

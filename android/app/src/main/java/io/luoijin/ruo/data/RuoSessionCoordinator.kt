@@ -146,6 +146,23 @@ class RuoSessionCoordinator @Inject constructor(
         )
     }
 
+    suspend fun deleteAccount(): AuthResult<Unit> {
+        val tokens = sessionPreferences.readTokens()
+            ?: return AuthResult.Error(AuthFailure(AuthFailureCode.UNAUTHENTICATED))
+        val first = authApiClient.deleteMe(sessionPreferences.baseUrl, tokens.accessToken)
+        val result = if (first is AuthResult.Error && first.failure.code == AuthFailureCode.UNAUTHENTICATED) {
+            if (!refreshSession()) return first
+            val refreshed = sessionPreferences.readTokens() ?: return first
+            authApiClient.deleteMe(sessionPreferences.baseUrl, refreshed.accessToken)
+        } else {
+            first
+        }
+        if (result is AuthResult.Success) {
+            signOut()
+        }
+        return result
+    }
+
     private suspend fun runAuthRequest(
         call: suspend (accessToken: String) -> AuthResult<AuthUser>,
     ): AuthResult<AuthUser>? {
@@ -311,6 +328,24 @@ class RuoSessionCoordinator @Inject constructor(
         }
         return result
     }
+
+    suspend fun listConversationAttachments(conversationId: String): MediaResult<List<ConversationAttachment>> =
+        runMediaRequest { accessToken ->
+            mediaApiClient.listConversationAttachments(
+                baseUrl = sessionPreferences.baseUrl,
+                accessToken = accessToken,
+                conversationId = conversationId,
+            )
+        }
+
+    suspend fun getAttachmentOriginal(attachmentId: String): MediaResult<ExportedFile> =
+        runMediaRequest { accessToken ->
+            mediaApiClient.getAttachmentOriginal(
+                baseUrl = sessionPreferences.baseUrl,
+                accessToken = accessToken,
+                attachmentId = attachmentId,
+            )
+        }
 
     suspend fun cleanupPendingAttachmentDeletions(): MediaResult<Unit> {
         for (attachmentId in sessionPreferences.pendingAttachmentDeletionsForCurrentUser()) {

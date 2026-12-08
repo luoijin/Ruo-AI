@@ -230,7 +230,7 @@ class SessionPreferences @Inject constructor(
         private const val KEY_PREFERRED_AI_LANG = "preferred_ai_lang"
         private const val KEY_UI_LANG = "ui_lang"
         private const val KEY_STUDY_MODE_DEFAULT = "study_mode_default"
-        private const val KEY_PRIVACY_NOTICE_ACCEPTED = "privacy_notice_accepted"
+        private const val KEY_PRIVACY_NOTICE_ACCEPTED = "privacy_notice_accepted_account_storage_v2"
         private const val KEY_BASE_URL = "base_url"
 
         fun readStoredUiLang(context: Context): String =

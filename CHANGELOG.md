@@ -18,12 +18,15 @@ Every merged change updates this file under `[Unreleased]`.
 
 ## [Unreleased]
 ### Fixed
+- Sign-in and verification content is centered around the form, chat greeting is smaller, and Settings titles and selected theme/language indicators match the requested monochrome UI.
+- Chat attachment previews now reload from the signed-in account after sign-out; retained originals are downloadable and are deleted when their conversation or account is deleted.
 - Android chat history now keeps each prompt before its reply when both rows share a timestamp; the bottom composer gets a soft canvas fade, and reply actions align more closely with message content.
 
 ### Changed
 - Android Settings labels are unified; About now uses the requested legal-link names, theme selection says System, and theme/language options no longer show circle indicators or unnecessary mode icons.
 
 ### Added
+- Account-backed attachment originals in PostgreSQL with a 250 MB per-account quota, message-to-attachment links, authenticated original downloads, and an in-app account deletion flow.
 - Android chat attachment previews and full-screen image/PDF viewers, original-file downloads through the Storage Access Framework, text copy/PDF export, and a Keystore-encrypted 250 MB local attachment cache retained until conversation deletion.
 - Android About legal pages: Privacy Policy, Terms of Use, and Open Source Licenses; demo notices and scrollable English/Filipino draft documents are loaded from app resources without external links.
 - Android composer attachments & voice input (`feat/composer-attachments-mic`): removed the upper-right `+` New Chat button from `ChatTopBar`, redesigned `FloatingComposer` into a two-row monochrome card with `+` on the left (opening a 3-option menu: `Camera`, `Photos`, `Files`) and inline `Mic` + `Send`/`Stop` on the far right, added `MediaApiClient` (<=2048px JPEG resize/EXIF-strip, 2 MB chunked `/v1/attachments/init` + `/v1/attachments/{id}/chunk`, and `/v1/audio/transcribe` placing transcripts into the composer for review-before-send per ADR-0006), and `MediaApiClientTest`.

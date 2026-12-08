@@ -40,6 +40,14 @@ class MediaApiClientTest {
     fun `mapErrorResponse maps status codes to MediaFailureCode`() {
         assertEquals(MediaFailureCode.UNAUTHENTICATED, MediaApiClient.mapErrorResponse(401, "{}", null).code)
         assertEquals(MediaFailureCode.PAYLOAD_TOO_LARGE, MediaApiClient.mapErrorResponse(413, "{}", null).code)
+        assertEquals(
+            MediaFailureCode.STORAGE_QUOTA_EXCEEDED,
+            MediaApiClient.mapErrorResponse(
+                413,
+                """{"code":"ATTACHMENT_STORAGE_QUOTA_EXCEEDED"}""",
+                null,
+            ).code,
+        )
         val rateLimited = MediaApiClient.mapErrorResponse(429, "{}", 12L)
         assertEquals(MediaFailureCode.RATE_LIMITED, rateLimited.code)
         assertEquals(12L, rateLimited.retryAfterSec)
@@ -144,6 +152,48 @@ class MediaApiClientTest {
                 attachmentId = "att-123",
             )
             assertTrue(result is MediaResult.Success)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun `original download and conversation attachment list use authenticated account endpoints`() = runBlocking {
+        val originalBytes = byteArrayOf(1, 2, 3, 4)
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/v1/attachments/att-123/original") { exchange ->
+            assertEquals("GET", exchange.requestMethod)
+            assertEquals("Bearer account-token", exchange.requestHeaders.getFirst("Authorization"))
+            exchange.responseHeaders.add("Content-Type", "image/jpeg")
+            exchange.responseHeaders.add("Content-Disposition", """attachment; filename="photo.jpg"""")
+            exchange.sendResponseHeaders(200, originalBytes.size.toLong())
+            exchange.responseBody.use { it.write(originalBytes) }
+        }
+        server.createContext("/v1/conversations/conv-123/attachments") { exchange ->
+            assertEquals("GET", exchange.requestMethod)
+            assertEquals("Bearer account-token", exchange.requestHeaders.getFirst("Authorization"))
+            val response = """[{"attachment_id":"att-123","client_msg_id":"msg-1","filename":"photo.jpg","mime_type":"image/jpeg","size_bytes":4,"original_available":true}]"""
+                .toByteArray(StandardCharsets.UTF_8)
+            exchange.sendResponseHeaders(200, response.size.toLong())
+            exchange.responseBody.use { it.write(response) }
+        }
+        server.start()
+        try {
+            val client = MediaApiClient()
+            val baseUrl = "http://127.0.0.1:${server.address.port}"
+            val original = client.getAttachmentOriginal(baseUrl, "account-token", "att-123")
+            assertTrue(original is MediaResult.Success)
+            val file = (original as MediaResult.Success).value
+            assertEquals("photo.jpg", file.filename)
+            assertEquals("image/jpeg", file.mimeType)
+            assertTrue(originalBytes.contentEquals(file.bytes))
+
+            val linked = client.listConversationAttachments(baseUrl, "account-token", "conv-123")
+            assertTrue(linked is MediaResult.Success)
+            val attachment = (linked as MediaResult.Success).value.single()
+            assertEquals("att-123", attachment.attachmentId)
+            assertEquals("msg-1", attachment.clientMsgId)
+            assertTrue(attachment.originalAvailable)
         } finally {
             server.stop(0)
         }

@@ -2,12 +2,19 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response, StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.attachments.schemas import AttachmentInitRequest, AttachmentResponse, ChunkUploadResponse
+from app.attachments.schemas import (
+    AttachmentInitRequest,
+    AttachmentResponse,
+    ChunkUploadResponse,
+    ConversationAttachmentResponse,
+)
 from app.attachments.service import (
     delete_attachment,
     export_attachment_file,
     get_attachment_detail,
+    get_attachment_original,
     init_attachment,
+    list_conversation_attachments,
     stream_attachment_events,
     upload_attachment_chunk,
 )
@@ -15,6 +22,24 @@ from app.conversations.service import get_current_user_id
 from app.core.database import get_db_session
 
 router = APIRouter(prefix="/attachments", tags=["attachments"])
+conversation_attachments_router = APIRouter(prefix="/conversations", tags=["attachments"])
+
+
+@conversation_attachments_router.get(
+    "/{conversation_id}/attachments",
+    response_model=list[ConversationAttachmentResponse],
+)
+async def get_conversation_attachments(
+    request: Request,
+    conversation_id: str,
+    session: AsyncSession = Depends(get_db_session),
+):
+    user_id = await get_current_user_id(request)
+    return await list_conversation_attachments(
+        session,
+        user_id=user_id,
+        conversation_id=conversation_id,
+    )
 
 
 @router.post("/init", response_model=AttachmentResponse)
@@ -87,6 +112,26 @@ async def get_attachment_export(
         content=data,
         media_type=media_type,
         headers={"Content-Disposition": f'attachment; filename="{download_name}"'},
+    )
+
+
+@router.get("/{attachment_id}/original")
+async def get_attachment_original_file(
+    request: Request,
+    attachment_id: str,
+    session: AsyncSession = Depends(get_db_session),
+):
+    user_id = await get_current_user_id(request)
+    data, media_type, filename = await get_attachment_original(
+        session,
+        user_id=user_id,
+        attachment_id=attachment_id,
+    )
+    safe_filename = filename.replace("\r", "").replace("\n", "").replace('"', "")
+    return Response(
+        content=data,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{safe_filename}"'},
     )
 
 

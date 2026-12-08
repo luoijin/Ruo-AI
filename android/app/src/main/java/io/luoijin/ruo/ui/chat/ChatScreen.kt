@@ -370,11 +370,14 @@ fun ChatScreen(
             viewModel = viewModel,
             onClose = { attachmentPreview = null },
             onDownload = {
-                attachment.cacheId?.let { cacheId ->
-                    viewModel.onIntent(
-                        ChatIntent.DownloadAttachment(cacheId, attachment.name, attachment.mimeType),
-                    )
-                }
+                viewModel.onIntent(
+                    ChatIntent.DownloadAttachment(
+                        attachment.attachmentId,
+                        attachment.cacheId,
+                        attachment.name,
+                        attachment.mimeType,
+                    ),
+                )
             },
             onCopyText = {
                 viewModel.onIntent(ChatIntent.ExportAttachment(attachment.attachmentId, "txt"))

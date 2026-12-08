@@ -6,7 +6,7 @@
 - **Last updated:** 2026-12-09
 - **Related docs:** [ADR guide](README.md), [DATA_MODEL](../DATA_MODEL.md), [SECURITY_PRIVACY](../SECURITY_PRIVACY.md)
 
-**ADR status:** Accepted 2026-12-09 with owner approval for retention until conversation deletion and a 250 MB (250,000,000-byte) storage cap.
+**ADR status:** Superseded by [ADR-0012](ADR-0012-account-backed-attachment-retention.md), accepted with owner approval on 2026-12-09.
 
 ## Context
 

@@ -2,11 +2,18 @@ import json
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.attachments.models import Attachment, ExtractedContent, ProcessingJob, UploadChunk
-from app.attachments.schemas import AttachmentInitRequest, AttachmentResponse, ChunkUploadResponse
+from app.attachments.schemas import (
+    AttachmentInitRequest,
+    AttachmentResponse,
+    ChunkUploadResponse,
+    ConversationAttachmentResponse,
+)
+from app.auth.models import User
+from app.conversations.models import Conversation, Message, MessageAttachment
 from app.core.errors import AppException
 from app.documents import (
     LONG_DOCUMENT_TOKEN_THRESHOLD,
@@ -22,6 +29,7 @@ from app.documents import (
 from app.providers.registry import get_model_provider
 
 RAW_UPLOAD_TTL_HOURS = 24
+MAX_ACCOUNT_ATTACHMENT_BYTES = 250_000_000
 
 
 def _to_attachment_response(att: Attachment, token_count: int | None = None) -> AttachmentResponse:
@@ -52,7 +60,44 @@ async def init_attachment(
             "Unsupported File",
             "Supported types are PDF, DOCX, TXT, CSV, PNG, JPEG, and WEBP.",
         )
+    user = await session.scalar(select(User).where(User.id == user_id).with_for_update())
+    if user is None:
+        raise AppException(404, "USER_NOT_FOUND", "Not Found", "User not found.")
+
     now = datetime.now(UTC).replace(tzinfo=None)
+    expired = (
+        (
+            await session.execute(
+                select(Attachment).where(
+                    Attachment.user_id == user_id,
+                    Attachment.status == "uploading",
+                    Attachment.expires_at <= now,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for attachment in expired:
+        await session.delete(attachment)
+
+    current_bytes = await session.scalar(
+        select(func.coalesce(func.sum(Attachment.size_bytes), 0)).where(
+            Attachment.user_id == user_id,
+            or_(
+                Attachment.original_available.is_(True),
+                Attachment.status.in_(("uploading", "parsing", "indexing")),
+            ),
+        )
+    )
+    if int(current_bytes or 0) + req.size_bytes > MAX_ACCOUNT_ATTACHMENT_BYTES:
+        raise AppException(
+            413,
+            "ATTACHMENT_STORAGE_QUOTA_EXCEEDED",
+            "Attachment Storage Full",
+            "The account's retained attachment storage limit has been reached.",
+        )
+
     att = Attachment(
         user_id=user_id,
         sha256=req.sha256,
@@ -184,10 +229,10 @@ async def process_attachment(session: AsyncSession, *, attachment: Attachment) -
             provider=provider,
         )
 
-        # Purge raw upload chunks immediately after extraction & indexing (Storage hygiene).
-        await session.execute(delete(UploadChunk).where(UploadChunk.attachment_id == attachment.id))
         attachment.status = "ready"
         attachment.error_code = None
+        attachment.original_available = True
+        attachment.expires_at = None
         job.status = "ready"
         job.stage = "ready"
         await session.commit()
@@ -195,6 +240,7 @@ async def process_attachment(session: AsyncSession, *, attachment: Attachment) -
     except AppException as exc:
         await session.execute(delete(UploadChunk).where(UploadChunk.attachment_id == attachment.id))
         attachment.status = "failed"
+        attachment.original_available = False
         attachment.error_code = exc.code
         job.status = "failed"
         job.stage = "failed"
@@ -204,6 +250,7 @@ async def process_attachment(session: AsyncSession, *, attachment: Attachment) -
     except Exception:
         await session.execute(delete(UploadChunk).where(UploadChunk.attachment_id == attachment.id))
         attachment.status = "failed"
+        attachment.original_available = False
         attachment.error_code = "PROCESSING_ERROR"
         job.status = "failed"
         job.stage = "failed"
@@ -218,6 +265,122 @@ async def get_attachment_detail(session: AsyncSession, *, user_id: str, attachme
         raise AppException(404, "ATTACHMENT_NOT_FOUND", "Not Found", "Attachment not found.")
     extracted = await session.scalar(select(ExtractedContent).where(ExtractedContent.attachment_id == attachment_id))
     return _to_attachment_response(att, token_count=extracted.token_count if extracted else None)
+
+
+async def list_conversation_attachments(
+    session: AsyncSession,
+    *,
+    user_id: str,
+    conversation_id: str,
+) -> list[ConversationAttachmentResponse]:
+    conversation = await session.scalar(
+        select(Conversation).where(
+            Conversation.id == conversation_id,
+            Conversation.user_id == user_id,
+            Conversation.deleted_at.is_(None),
+        )
+    )
+    if conversation is None:
+        raise AppException(404, "CONVERSATION_NOT_FOUND", "Not Found", "Conversation not found.")
+    rows = await session.execute(
+        select(Attachment, MessageAttachment.client_msg_id)
+        .join(MessageAttachment, MessageAttachment.attachment_id == Attachment.id)
+        .join(Message, Message.client_msg_id == MessageAttachment.client_msg_id)
+        .where(
+            Attachment.user_id == user_id,
+            MessageAttachment.conversation_id == conversation_id,
+            Message.conversation_id == conversation_id,
+            Message.role == "user",
+        )
+        .order_by(Message.created_at.asc(), Attachment.created_at.asc(), Attachment.id.asc())
+    )
+    return [
+        ConversationAttachmentResponse(
+            attachment_id=attachment.id,
+            client_msg_id=client_msg_id,
+            filename=attachment.filename,
+            mime_type=attachment.mime_type,
+            size_bytes=attachment.size_bytes,
+            original_available=attachment.original_available,
+        )
+        for attachment, client_msg_id in rows.all()
+    ]
+
+
+async def get_attachment_original(
+    session: AsyncSession,
+    *,
+    user_id: str,
+    attachment_id: str,
+) -> tuple[bytes, str, str]:
+    attachment = await session.scalar(
+        select(Attachment).where(Attachment.id == attachment_id, Attachment.user_id == user_id)
+    )
+    if attachment is None:
+        raise AppException(404, "ATTACHMENT_NOT_FOUND", "Not Found", "Attachment not found.")
+    if attachment.status != "ready" or not attachment.original_available:
+        raise AppException(409, "ATTACHMENT_ORIGINAL_UNAVAILABLE", "Not Available", "Original file is not available.")
+    chunks = (
+        (
+            await session.execute(
+                select(UploadChunk)
+                .where(UploadChunk.attachment_id == attachment_id)
+                .order_by(UploadChunk.chunk_index.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    original = b"".join(chunk.data for chunk in chunks)
+    if len(original) != attachment.size_bytes:
+        raise AppException(500, "ATTACHMENT_STORAGE_ERROR", "Storage Error", "Original file could not be read.")
+    return original, attachment.mime_type, attachment.filename
+
+
+async def link_attachments_to_message(
+    session: AsyncSession,
+    *,
+    user_id: str,
+    conversation_id: str,
+    client_msg_id: str,
+    attachment_ids: list[str],
+) -> None:
+    unique_ids = list(dict.fromkeys(attachment_ids))
+    if not unique_ids:
+        return
+    await validate_message_attachments(session, user_id=user_id, attachment_ids=unique_ids)
+    session.add_all(
+        MessageAttachment(
+            attachment_id=attachment_id,
+            client_msg_id=client_msg_id,
+            conversation_id=conversation_id,
+        )
+        for attachment_id in unique_ids
+    )
+
+
+async def validate_message_attachments(
+    session: AsyncSession,
+    *,
+    user_id: str,
+    attachment_ids: list[str],
+) -> None:
+    unique_ids = list(dict.fromkeys(attachment_ids))
+    if not unique_ids:
+        return
+    owned_ids = set(
+        (
+            await session.execute(
+                select(Attachment.id).where(
+                    Attachment.id.in_(unique_ids),
+                    Attachment.user_id == user_id,
+                    Attachment.status == "ready",
+                )
+            )
+        ).scalars()
+    )
+    if owned_ids != set(unique_ids):
+        raise AppException(404, "ATTACHMENT_NOT_FOUND", "Not Found", "Attachment not found.")
 
 
 async def export_attachment_file(

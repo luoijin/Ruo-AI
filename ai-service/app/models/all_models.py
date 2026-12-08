@@ -7,7 +7,7 @@ from app.attachments.models import (
     UploadChunk,
 )
 from app.auth.models import EmailOtp, Invite, RefreshToken, User
-from app.conversations.models import Conversation, Message
+from app.conversations.models import Conversation, Message, MessageAttachment
 from app.safety.models import UsageLog
 
 __all__ = [
@@ -22,5 +22,6 @@ __all__ = [
     "RefreshToken",
     "Conversation",
     "Message",
+    "MessageAttachment",
     "UsageLog",
 ]

@@ -29,6 +29,7 @@ enum class MediaFailureCode {
     RATE_LIMITED,
     VALIDATION_ERROR,
     PAYLOAD_TOO_LARGE,
+    STORAGE_QUOTA_EXCEEDED,
     NETWORK,
     INTERNAL,
 }
@@ -60,6 +61,14 @@ data class ExportedFile(
     val bytes: ByteArray,
     val filename: String,
     val mimeType: String,
+)
+
+data class ConversationAttachment(
+    val attachmentId: String,
+    val clientMsgId: String,
+    val filename: String,
+    val mimeType: String,
+    val originalAvailable: Boolean,
 )
 
 data class PreparedMedia(
@@ -228,6 +237,100 @@ class MediaApiClient @Inject constructor() {
                         detectedLanguage = json.optString("detected_language", "en"),
                         confidence = json.optDouble("confidence", 0.0).toFloat(),
                     ),
+                )
+            } else {
+                val retryAfter = connection.getHeaderField("Retry-After")?.toLongOrNull()
+                MediaResult.Error(mapErrorResponse(status, raw, retryAfter))
+            }
+        } catch (_: IOException) {
+            MediaResult.Error(MediaFailure(MediaFailureCode.NETWORK))
+        } catch (_: JSONException) {
+            MediaResult.Error(MediaFailure(MediaFailureCode.INTERNAL))
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    suspend fun getAttachmentOriginal(
+        baseUrl: String,
+        accessToken: String,
+        attachmentId: String,
+    ): MediaResult<ExportedFile> = withContext(Dispatchers.IO) {
+        val cleanBase = baseUrl.trimEnd('/')
+        if (!isTransportAllowed(cleanBase) || !attachmentId.matches(ATTACHMENT_ID_PATTERN)) {
+            return@withContext MediaResult.Error(MediaFailure(MediaFailureCode.VALIDATION_ERROR))
+        }
+        val connection = (URL("$cleanBase/v1/attachments/$attachmentId/original")
+            .openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = UPLOAD_READ_TIMEOUT_MS
+            setRequestProperty("Authorization", "Bearer $accessToken")
+            setRequestProperty("Accept", "application/octet-stream")
+        }
+        try {
+            val status = connection.responseCode
+            if (status in 200..299) {
+                val bytes = connection.inputStream.use { it.readBytes() }
+                val mime = connection.contentType?.substringBefore(';')?.trim()
+                    ?.takeIf(String::isNotBlank)
+                    ?: "application/octet-stream"
+                val filename = connection.getHeaderField("Content-Disposition")
+                    ?.substringAfter("filename=", "")
+                    ?.trim()
+                    ?.trim('"')
+                    ?.takeIf(String::isNotBlank)
+                    ?: "attachment-$attachmentId"
+                MediaResult.Success(ExportedFile(bytes, filename, mime))
+            } else {
+                val raw = readStream(connection.errorStream)
+                val retryAfter = connection.getHeaderField("Retry-After")?.toLongOrNull()
+                MediaResult.Error(mapErrorResponse(status, raw, retryAfter))
+            }
+        } catch (_: IOException) {
+            MediaResult.Error(MediaFailure(MediaFailureCode.NETWORK))
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    suspend fun listConversationAttachments(
+        baseUrl: String,
+        accessToken: String,
+        conversationId: String,
+    ): MediaResult<List<ConversationAttachment>> = withContext(Dispatchers.IO) {
+        val cleanBase = baseUrl.trimEnd('/')
+        if (!isTransportAllowed(cleanBase)) {
+            return@withContext MediaResult.Error(MediaFailure(MediaFailureCode.VALIDATION_ERROR))
+        }
+        val connection = (URL("$cleanBase/v1/conversations/$conversationId/attachments")
+            .openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
+            setRequestProperty("Authorization", "Bearer $accessToken")
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            val status = connection.responseCode
+            val raw = readStream(if (status in 200..299) connection.inputStream else connection.errorStream)
+            if (status in 200..299) {
+                val json = org.json.JSONArray(raw)
+                MediaResult.Success(
+                    buildList(json.length()) {
+                        for (index in 0 until json.length()) {
+                            val item = json.getJSONObject(index)
+                            add(
+                                ConversationAttachment(
+                                    attachmentId = item.getString("attachment_id"),
+                                    clientMsgId = item.getString("client_msg_id"),
+                                    filename = item.getString("filename"),
+                                    mimeType = item.getString("mime_type"),
+                                    originalAvailable = item.optBoolean("original_available"),
+                                ),
+                            )
+                        }
+                    },
                 )
             } else {
                 val retryAfter = connection.getHeaderField("Retry-After")?.toLongOrNull()
@@ -519,12 +622,14 @@ class MediaApiClient @Inject constructor() {
         internal fun mapErrorResponse(status: Int, rawBody: String, retryAfterSec: Long?): MediaFailure {
             val code = try {
                 val obj = JSONObject(rawBody)
-                obj.optJSONObject("error")?.optString("code")
+                obj.optString("code").takeIf(String::isNotBlank)
+                    ?: obj.optJSONObject("error")?.optString("code")
                     ?: obj.optString("detail")
             } catch (_: JSONException) {
                 ""
             }
             return when {
+                code == "ATTACHMENT_STORAGE_QUOTA_EXCEEDED" -> MediaFailure(MediaFailureCode.STORAGE_QUOTA_EXCEEDED)
                 status == 401 || code == "UNAUTHENTICATED" -> MediaFailure(MediaFailureCode.UNAUTHENTICATED)
                 status == 413 -> MediaFailure(MediaFailureCode.PAYLOAD_TOO_LARGE)
                 status == 429 || code == "RATE_LIMITED" -> MediaFailure(MediaFailureCode.RATE_LIMITED, retryAfterSec)

@@ -27,15 +27,15 @@ We use it to provide chat, keep conversation history, apply language and study-m
 
 ## 5. Where your data is stored and for how long
 - **On your device:** conversations and drafts are stored in an encrypted local database. Signing out removes the local copy from the device.
-- **On Ruo AI's server:** account details, conversations, and messages are stored to provide the service. Deleting a conversation hides it from normal lists; a permanent server-side deletion period is not set for this demo. In-app account deletion is not available. Contact ruoai.support@gmail.com to request account or data deletion.
-- **Uploaded files and images:** raw uploads are purged after processing or within 24 hours, whichever comes first. Extracted text and document indexes may remain with the related conversation until it is deleted.
-- Backup retention details are not finalized for this demo.
+- **On Ruo AI's server:** account details, conversations, messages, and their attachments are stored to provide the service. Deleting a conversation removes its original attachments from the active database. You can request account deletion in Settings; the account and related records, including attachment originals, are deleted from the active database. Database-backup retention details are not finalized for this demo.
+- **Uploaded files and images:** originals remain on your account so you can view them after signing out and signing in again. Account attachment originals have a cumulative 250 MB limit; each file is limited to 15 MiB. Signing out clears only this device's encrypted cache. Extracted text and document indexes are deleted with their attachment.
+- The encrypted local attachment cache is not backed up. It is limited to 250 MB and is cleared on sign-out or conversation deletion.
 
 ## 6. Security
 We use encryption on the device, secure connections to our server, access limits, hashed credentials, and rate limits. No system is perfectly secure. Report problems to ruoai.support@gmail.com.
 
 ## 7. Your choices and requests
-You can use the app's settings, sign out, or contact ruoai.support@gmail.com with questions or requests about your data. Data export is not available in this demo. Your rights may depend on where you live.
+You can use Settings to sign out or request account deletion, or contact ruoai.support@gmail.com with questions about your data. Data export is not available in this demo. Your rights may depend on where you live.
 
 ## 8. Children and students
 Age and parental-consent rules for this beta are not finalized. This draft does not define an eligibility rule.

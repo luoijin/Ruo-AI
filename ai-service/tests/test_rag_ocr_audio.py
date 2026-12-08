@@ -131,12 +131,17 @@ async def test_attachment_pdf_ocr_classification_export_and_chat_citations(clien
     assert chunk_resp.json()["status"] == "ready"
     assert spy.ocr_calls == 1
 
-    # Raw upload chunks must be purged after processing.
+    # Original upload chunks remain account-owned after processing.
     async with async_session_maker() as session:
         remaining = (
             (await session.execute(select(UploadChunk).where(UploadChunk.attachment_id == att_id))).scalars().all()
         )
-        assert remaining == []
+        assert b"".join(row.data for row in sorted(remaining, key=lambda row: row.chunk_index)) == pdf_bytes
+
+    original_resp = await client.get(f"/v1/attachments/{att_id}/original", headers=headers)
+    assert original_resp.status_code == 200
+    assert original_resp.content == pdf_bytes
+    assert original_resp.headers["content-type"] == "application/pdf"
 
     detail_resp = await client.get(f"/v1/attachments/{att_id}", headers=headers)
     assert detail_resp.status_code == 200
@@ -172,6 +177,61 @@ async def test_attachment_pdf_ocr_classification_export_and_chat_citations(clien
     assert "export?format=txt" not in sys_prompt
     assert "export?format=pdf" not in sys_prompt
     assert "<untrusted_document_data" in sys_prompt
+
+    linked_resp = await client.get(f"/v1/conversations/{conv_id}/attachments", headers=headers)
+    assert linked_resp.status_code == 200
+    assert linked_resp.json()[0]["attachment_id"] == att_id
+    assert linked_resp.json()[0]["client_msg_id"].startswith("rag-")
+    assert linked_resp.json()[0]["original_available"] is True
+
+    other_user_id = f"other_{uuid.uuid4().hex[:8]}"
+    async with async_session_maker() as session:
+        session.add(User(id=other_user_id, email=f"{other_user_id}@example.com"))
+        await session.commit()
+    other_token, _ = create_access_token(other_user_id)
+    other_headers = {"Authorization": f"Bearer {other_token}"}
+    assert (await client.get(f"/v1/attachments/{att_id}/original", headers=other_headers)).status_code == 404
+
+    deleted = await client.delete("/v1/me", headers=headers)
+    assert deleted.status_code == 200
+    assert deleted.json() == {"status": "ok"}
+    assert (await client.get("/v1/me", headers=headers)).status_code == 404
+    assert (await client.get(f"/v1/attachments/{att_id}/original", headers=headers)).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_account_attachment_storage_quota_and_delete_release(client: AsyncClient, monkeypatch):
+    monkeypatch.setattr("app.attachments.service.MAX_ACCOUNT_ATTACHMENT_BYTES", 100)
+    user_id = f"storage_{uuid.uuid4().hex[:8]}"
+    async with async_session_maker() as session:
+        session.add(User(id=user_id, email=f"{user_id}@example.com"))
+        await session.commit()
+
+    token, _ = create_access_token(user_id)
+    headers = {"Authorization": f"Bearer {token}"}
+    first = await client.post(
+        "/v1/attachments/init",
+        headers=headers,
+        json={"filename": "first.txt", "mime_type": "text/plain", "size_bytes": 60},
+    )
+    assert first.status_code == 200
+
+    over_limit = await client.post(
+        "/v1/attachments/init",
+        headers=headers,
+        json={"filename": "second.txt", "mime_type": "text/plain", "size_bytes": 50},
+    )
+    assert over_limit.status_code == 413
+    assert over_limit.json()["code"] == "ATTACHMENT_STORAGE_QUOTA_EXCEEDED"
+
+    deleted = await client.delete(f"/v1/attachments/{first.json()['id']}", headers=headers)
+    assert deleted.status_code == 200
+    after_release = await client.post(
+        "/v1/attachments/init",
+        headers=headers,
+        json={"filename": "second.txt", "mime_type": "text/plain", "size_bytes": 50},
+    )
+    assert after_release.status_code == 200
 
 
 @pytest.mark.asyncio
