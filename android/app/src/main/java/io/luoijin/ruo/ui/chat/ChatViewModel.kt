@@ -163,6 +163,18 @@ class ChatViewModel(
         }
         viewModelScope.launch {
             sessionCoordinator.syncProfile()
+            when (val cleanup = sessionCoordinator.cleanupPendingAttachmentDeletions()) {
+                is MediaResult.Success -> Unit
+                is MediaResult.Error -> {
+                    Log.w("RuoChat", "Pending attachment cleanup failed: ${cleanup.failure.code}")
+                    if (cleanup.failure.code == MediaFailureCode.UNAUTHENTICATED) {
+                        sessionCoordinator.signOut()
+                        _effects.emit(ChatEffect.SignedOut)
+                        return@launch
+                    }
+                    _effects.emit(ChatEffect.ShowMessage(R.string.attachment_status_failed))
+                }
+            }
             refreshConversations(syncFirst = true)
         }
     }

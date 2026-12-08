@@ -126,6 +126,27 @@ class MediaApiClientTest {
     }
 
     @Test
+    fun `deleteAttachment treats an already missing attachment as deleted`() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/v1/attachments/att-123") { exchange ->
+            assertEquals("DELETE", exchange.requestMethod)
+            exchange.sendResponseHeaders(404, -1)
+            exchange.close()
+        }
+        server.start()
+        try {
+            val result = MediaApiClient().deleteAttachment(
+                baseUrl = "http://127.0.0.1:${server.address.port}",
+                accessToken = "delete-token",
+                attachmentId = "att-123",
+            )
+            assertTrue(result is MediaResult.Success)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
     fun `uploadAttachment deletes partial upload when a chunk fails`() = runBlocking {
         var deleted = false
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)

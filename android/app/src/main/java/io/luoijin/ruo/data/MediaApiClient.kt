@@ -156,6 +156,8 @@ class MediaApiClient @Inject constructor() {
             if (status in 200..299) {
                 readStream(connection.inputStream)
                 MediaResult.Success(Unit)
+            } else if (status == HttpURLConnection.HTTP_NOT_FOUND) {
+                MediaResult.Success(Unit)
             } else {
                 val raw = readStream(connection.errorStream)
                 val retryAfter = connection.getHeaderField("Retry-After")?.toLongOrNull()
