@@ -1,8 +1,17 @@
 package io.luoijin.ruo.ui.chat
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.MediaRecorder
+import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -11,6 +20,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,7 +42,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -45,6 +57,7 @@ import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -67,6 +80,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.luoijin.ruo.R
 import io.luoijin.ruo.core.rustbridge.ConversationSummary
@@ -81,9 +96,7 @@ import io.luoijin.ruo.core.ui.components.RuoIcons
 import io.luoijin.ruo.core.ui.components.RuoMarkdownText
 import io.luoijin.ruo.core.ui.components.RuoPrimaryButton
 import io.luoijin.ruo.core.ui.components.RuoRoundIconButton
-import io.luoijin.ruo.core.ui.components.RuoSearchField
 import io.luoijin.ruo.core.ui.components.RuoSecondaryButton
-import io.luoijin.ruo.core.ui.components.RuoSectionHeader
 import io.luoijin.ruo.core.ui.components.RuoSnackbar
 import io.luoijin.ruo.core.ui.components.RuoTextField
 import io.luoijin.ruo.core.ui.components.RuoTypingDots
@@ -91,13 +104,17 @@ import io.luoijin.ruo.core.ui.theme.RuoTheme
 import io.luoijin.ruo.core.ui.theme.ruoElevatedSurface
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.io.File
+
+private const val DRAWER_DEFAULT_CHATS = 9
 
 @Composable
 fun ChatScreen(
     viewModel: ChatViewModel,
     initialConversationId: String?,
-    onOpenHistory: () -> Unit,
+    onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenPrivacyPolicy: () -> Unit,
     onSignedOut: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -107,11 +124,103 @@ fun ChatScreen(
     val context = LocalContext.current
     val clipboard = remember(context) { context.getSystemService(ClipboardManager::class.java) }
     var snackbarRes by remember { mutableStateOf<Int?>(null) }
-    var showDrawerSearch by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<ConversationSummary?>(null) }
     var renameDraft by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<ConversationSummary?>(null) }
     val solvePromptText = stringResource(R.string.show_full_solution_prompt)
+    val exportChooserTitle = stringResource(R.string.export_chooser_title)
+
+    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    val takePictureLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture(),
+    ) { success ->
+        val uri = pendingCameraUri
+        pendingCameraUri = null
+        if (success && uri != null) {
+            viewModel.onIntent(ChatIntent.AttachMedia(uri, isImage = true))
+        }
+    }
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 5),
+    ) { uris ->
+        uris.forEach { uri ->
+            viewModel.onIntent(ChatIntent.AttachMedia(uri, isImage = true))
+        }
+    }
+
+    val filePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            viewModel.onIntent(ChatIntent.AttachMedia(uri, isImage = false))
+        }
+    }
+
+    var activeRecorder by remember { mutableStateOf<MediaRecorder?>(null) }
+    var activeAudioFile by remember { mutableStateOf<File?>(null) }
+
+    fun stopAndTranscribe() {
+        val recorder = activeRecorder
+        val file = activeAudioFile
+        activeRecorder = null
+        activeAudioFile = null
+        runCatching { recorder?.stop() }
+        runCatching { recorder?.release() }
+        if (file != null && file.exists() && file.length() > 0L) {
+            viewModel.onIntent(ChatIntent.TranscribeAudio(file, "audio/mp4"))
+        } else {
+            runCatching { file?.delete() }
+            viewModel.onIntent(ChatIntent.SetRecordingAudio(false))
+        }
+    }
+
+    fun startRecording() {
+        val outFile = File(context.cacheDir, "voice_${System.currentTimeMillis()}.m4a")
+        val recorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            MediaRecorder(context)
+        } else {
+            @Suppress("DEPRECATION")
+            MediaRecorder()
+        }
+        try {
+            recorder.setAudioSource(MediaRecorder.AudioSource.MIC)
+            recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            recorder.setAudioSamplingRate(16_000)
+            recorder.setAudioEncodingBitRate(64_000)
+            recorder.setOutputFile(outFile.absolutePath)
+            recorder.prepare()
+            recorder.start()
+            activeRecorder = recorder
+            activeAudioFile = outFile
+            viewModel.onIntent(ChatIntent.SetRecordingAudio(true))
+        } catch (_: Exception) {
+            runCatching { recorder.release() }
+            runCatching { outFile.delete() }
+            viewModel.onIntent(ChatIntent.SetRecordingAudio(false))
+            viewModel.onIntent(ChatIntent.ShowErrorMessage(R.string.transcribe_failed))
+        }
+    }
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            startRecording()
+        } else {
+            viewModel.onIntent(ChatIntent.ShowErrorMessage(R.string.mic_permission_denied))
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            runCatching { activeRecorder?.stop() }
+            runCatching { activeRecorder?.release() }
+            activeRecorder = null
+            runCatching { activeAudioFile?.delete() }
+            activeAudioFile = null
+        }
+    }
 
     LaunchedEffect(initialConversationId) {
         if (initialConversationId != null) {
@@ -129,6 +238,27 @@ fun ChatScreen(
                 }
                 ChatEffect.SignedOut -> onSignedOut()
                 is ChatEffect.ShowMessage -> snackbarRes = effect.messageRes
+                is ChatEffect.ShareExport -> {
+                    val started = runCatching {
+                        val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+                        val file = File(dir, effect.filename)
+                        file.writeBytes(effect.bytes)
+                        val uri = FileProvider.getUriForFile(
+                            context,
+                            "${context.packageName}.fileprovider",
+                            file,
+                        )
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = effect.mimeType
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        context.startActivity(
+                            Intent.createChooser(send, exportChooserTitle),
+                        )
+                    }
+                    if (started.isFailure) snackbarRes = R.string.export_failed
+                }
             }
         }
     }
@@ -212,14 +342,10 @@ fun ChatScreen(
             RuoDrawerContent(
                 conversations = state.conversations,
                 activeConversationId = state.conversationId,
-                searchQuery = state.drawerSearchQuery,
-                showSearch = showDrawerSearch,
                 userEmail = state.userEmail,
-                onToggleSearch = { showDrawerSearch = !showDrawerSearch },
-                onSearchChanged = { viewModel.onIntent(ChatIntent.DrawerSearchChanged(it)) },
-                onOpenHistory = {
+                onOpenSearch = {
                     scope.launch { drawerState.close() }
-                    onOpenHistory()
+                    onOpenSearch()
                 },
                 onOpenSettings = {
                     scope.launch { drawerState.close() }
@@ -248,13 +374,16 @@ fun ChatScreen(
                 .fillMaxSize()
                 .background(RuoTheme.colors.canvas),
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .imePadding(),
+            ) {
                 ChatTopBar(
                     title = state.conversationTitle,
                     studyModeEnabled = state.studyModeEnabled,
                     onOpenDrawer = { scope.launch { drawerState.open() } },
                     onToggleStudyMode = { viewModel.onIntent(ChatIntent.ToggleStudyMode) },
-                    onNewChat = { viewModel.onIntent(ChatIntent.NewChat) },
                 )
 
                 if (state.isOffline) {
@@ -279,7 +408,7 @@ fun ChatScreen(
                                 start = RuoTheme.spacing.screenPadding,
                                 end = RuoTheme.spacing.screenPadding,
                                 top = 8.dp,
-                                bottom = 104.dp,
+                                bottom = 24.dp,
                             ),
                             verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
@@ -304,6 +433,9 @@ fun ChatScreen(
                                     onRequestFullSolution = {
                                         viewModel.onIntent(ChatIntent.RequestFullSolution(solvePromptText))
                                     },
+                                    onExportAttachment = { attachmentId, format ->
+                                        viewModel.onIntent(ChatIntent.ExportAttachment(attachmentId, format))
+                                    },
                                 )
                             }
                         }
@@ -315,7 +447,7 @@ fun ChatScreen(
                         exit = fadeOut(),
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(end = 16.dp, bottom = 88.dp),
+                            .padding(end = 16.dp, bottom = 16.dp),
                     ) {
                         RuoRoundIconButton(
                             iconRes = RuoIcons.ChevronDown,
@@ -331,53 +463,93 @@ fun ChatScreen(
                             },
                         )
                     }
+                }
 
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding(),
+                ) {
                     Box(
                         modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .imePadding()
-                            .navigationBarsPadding(),
-                    ) {
-                        // Subtle canvas fade behind the floating composer without blocking touches.
-                        Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(
-                                            Color.Transparent,
-                                            RuoTheme.colors.canvas,
-                                        ),
+                            .matchParentSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        RuoTheme.colors.canvas,
                                     ),
                                 ),
-                        )
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            if (snackbarRes != null) {
-                                RuoSnackbar(
-                                    message = stringResource(requireNotNull(snackbarRes)),
-                                    modifier = Modifier.padding(bottom = 10.dp),
-                                )
-                            }
-                            if (state.isEditingMessage) {
-                                EditingBanner(
-                                    onCancel = { viewModel.onIntent(ChatIntent.CancelEditMessage) },
-                                    modifier = Modifier.padding(bottom = 8.dp),
-                                )
-                            }
-                            FloatingComposer(
-                                text = state.composerText,
-                                isStreaming = state.isStreaming,
-                                onTextChange = { viewModel.onIntent(ChatIntent.ComposerTextChanged(it)) },
-                                onSend = { viewModel.onIntent(ChatIntent.SendMessage) },
-                                onStop = { viewModel.onIntent(ChatIntent.StopStreaming) },
+                            ),
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        if (snackbarRes != null) {
+                            RuoSnackbar(
+                                message = stringResource(requireNotNull(snackbarRes)),
+                                modifier = Modifier.padding(bottom = 10.dp),
                             )
                         }
+                        if (state.isEditingMessage) {
+                            EditingBanner(
+                                onCancel = { viewModel.onIntent(ChatIntent.CancelEditMessage) },
+                                modifier = Modifier.padding(bottom = 8.dp),
+                            )
+                        }
+                        FloatingComposer(
+                            text = state.composerText,
+                            pendingAttachments = state.pendingAttachments,
+                            isStreaming = state.isStreaming,
+                            isRecordingAudio = state.isRecordingAudio,
+                            isTranscribingAudio = state.isTranscribingAudio,
+                            onTextChange = { viewModel.onIntent(ChatIntent.ComposerTextChanged(it)) },
+                            onRemoveAttachment = { viewModel.onIntent(ChatIntent.RemoveAttachment(it)) },
+                            onCameraClick = {
+                                val captureDir = File(context.cacheDir, "captures").apply { mkdirs() }
+                                val captureFile = File(captureDir, "capture_${System.currentTimeMillis()}.jpg")
+                                val uri = FileProvider.getUriForFile(
+                                    context,
+                                    "${context.packageName}.fileprovider",
+                                    captureFile,
+                                )
+                                pendingCameraUri = uri
+                                takePictureLauncher.launch(uri)
+                            },
+                            onPhotosClick = {
+                                photoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                )
+                            },
+                            onFilesClick = {
+                                filePickerLauncher.launch(
+                                    arrayOf(
+                                        "application/pdf",
+                                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                        "text/plain",
+                                        "text/csv",
+                                        "image/*",
+                                    ),
+                                )
+                            },
+                            onMicClick = {
+                                if (state.isRecordingAudio) {
+                                    stopAndTranscribe()
+                                } else if (
+                                    ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                                    PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    startRecording()
+                                } else {
+                                    micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+                            },
+                            onSend = { viewModel.onIntent(ChatIntent.SendMessage) },
+                            onStop = { viewModel.onIntent(ChatIntent.StopStreaming) },
+                        )
                     }
                 }
             }
@@ -404,6 +576,12 @@ fun ChatScreen(
                             color = RuoTheme.colors.inkSoft,
                         )
                         Spacer(modifier = Modifier.height(20.dp))
+                        RuoSecondaryButton(
+                            text = stringResource(R.string.privacy_sheet_more),
+                            onClick = onOpenPrivacyPolicy,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
                         RuoPrimaryButton(
                             text = stringResource(R.string.privacy_sheet_accept),
                             onClick = { viewModel.onIntent(ChatIntent.AcceptPrivacyNotice) },
@@ -422,7 +600,6 @@ private fun ChatTopBar(
     studyModeEnabled: Boolean,
     onOpenDrawer: () -> Unit,
     onToggleStudyMode: () -> Unit,
-    onNewChat: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -459,12 +636,6 @@ private fun ChatTopBar(
             leadingIcon = RuoIcons.Study,
             onClick = onToggleStudyMode,
         )
-        Spacer(modifier = Modifier.width(8.dp))
-        RuoRoundIconButton(
-            iconRes = RuoIcons.NewChat,
-            contentDescription = stringResource(R.string.cd_new_chat),
-            onClick = onNewChat,
-        )
     }
 }
 
@@ -478,15 +649,30 @@ private fun ChatMessageRow(
     onRegenerate: () -> Unit,
     onEditUserMessage: () -> Unit,
     onRequestFullSolution: () -> Unit,
+    onExportAttachment: (String, String) -> Unit,
 ) {
     val colors = RuoTheme.colors
     if (message.role == MessageRole.USER) {
         var showMenu by remember { mutableStateOf(false) }
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
+            horizontalAlignment = Alignment.End,
         ) {
-            Box {
+            if (message.attachments.isNotEmpty()) {
+                message.attachments.forEach { att ->
+                    AttachmentExportRow(
+                        attachment = att,
+                        onExport = onExportAttachment,
+                        modifier = Modifier.padding(bottom = 6.dp),
+                    )
+                }
+                Spacer(modifier = Modifier.height(2.dp))
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                Box {
                 Box(
                     modifier = Modifier
                         .widthIn(max = 300.dp)
@@ -545,6 +731,7 @@ private fun ChatMessageRow(
                     }
                 }
             }
+        }
         }
     } else {
         Column(
@@ -609,6 +796,7 @@ private fun ChatMessageRow(
                         text = stringResource(R.string.retry),
                         onClick = onRetry,
                         leadingIcon = RuoIcons.Regenerate,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     )
                 }
             }
@@ -617,7 +805,7 @@ private fun ChatMessageRow(
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     RuoRoundIconButton(
                         iconRes = RuoIcons.Copy,
@@ -649,6 +837,48 @@ private fun ChatMessageRow(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun AttachmentExportRow(
+    attachment: ChatAttachmentUi,
+    onExport: (String, String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = RuoTheme.colors
+    Column(modifier = modifier, horizontalAlignment = Alignment.End) {
+        Row(
+            modifier = Modifier
+                .widthIn(max = 280.dp)
+                .background(colors.surfaceMuted, RuoTheme.shapes.pill)
+                .border(1.dp, colors.hairline, RuoTheme.shapes.pill)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            RuoIcon(resId = RuoIcons.Files, contentDescription = null, size = 14.dp, tint = colors.inkSoft)
+            Text(
+                text = attachment.name,
+                style = RuoTheme.typography.chip,
+                color = colors.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            RuoChip(
+                label = stringResource(R.string.export_text),
+                selected = false,
+                onClick = { onExport(attachment.attachmentId, "txt") },
+            )
+            RuoChip(
+                label = stringResource(R.string.export_pdf),
+                selected = false,
+                onClick = { onExport(attachment.attachmentId, "pdf") },
+            )
         }
     }
 }
@@ -755,32 +985,95 @@ private fun EditingBanner(
 @Composable
 private fun FloatingComposer(
     text: String,
+    pendingAttachments: List<PendingAttachmentUi>,
     isStreaming: Boolean,
+    isRecordingAudio: Boolean,
+    isTranscribingAudio: Boolean,
     onTextChange: (String) -> Unit,
+    onRemoveAttachment: (String) -> Unit,
+    onCameraClick: () -> Unit,
+    onPhotosClick: () -> Unit,
+    onFilesClick: () -> Unit,
+    onMicClick: () -> Unit,
     onSend: () -> Unit,
     onStop: () -> Unit,
 ) {
     val colors = RuoTheme.colors
-    val canSend = text.isNotBlank() && !isStreaming
+    var showAttachMenu by remember { mutableStateOf(false) }
+    val hasUploading = pendingAttachments.any { it.status == AttachmentUploadStatus.UPLOADING }
+    val hasReadyAttachment = pendingAttachments.any { it.status == AttachmentUploadStatus.READY }
+    val canSend = (text.isNotBlank() || hasReadyAttachment) &&
+        !hasUploading &&
+        !isStreaming &&
+        !isRecordingAudio &&
+        !isTranscribingAudio
 
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 56.dp)
             .ruoElevatedSurface(shape = RuoTheme.shapes.composer, background = colors.surface)
-            .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.Bottom,
+            .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
+        if (pendingAttachments.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                pendingAttachments.forEach { item ->
+                    val statusSuffix = when (item.status) {
+                        AttachmentUploadStatus.UPLOADING -> " · " + stringResource(R.string.attachment_status_uploading)
+                        AttachmentUploadStatus.FAILED -> " · " + stringResource(R.string.attachment_status_failed)
+                        AttachmentUploadStatus.READY -> ""
+                    }
+                    Row(
+                        modifier = Modifier
+                            .clip(RuoTheme.shapes.pill)
+                            .background(colors.surfaceMuted)
+                            .border(1.dp, colors.hairline, RuoTheme.shapes.pill)
+                            .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = item.filename + statusSuffix,
+                            style = RuoTheme.typography.chip,
+                            color = colors.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 180.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        RuoIcon(
+                            resId = RuoIcons.Close,
+                            contentDescription = stringResource(R.string.cd_remove_attachment),
+                            tint = colors.inkSoft,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .clickable { onRemoveAttachment(item.localId) },
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+        }
+
         Box(
             modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 44.dp)
-                .padding(vertical = 8.dp),
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 36.dp)
+                .padding(horizontal = 6.dp, vertical = 4.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
             if (text.isEmpty()) {
+                val placeholderRes = when {
+                    isRecordingAudio -> R.string.composer_listening
+                    isTranscribingAudio -> R.string.composer_transcribing
+                    else -> R.string.composer_placeholder
+                }
                 Text(
-                    text = stringResource(R.string.composer_placeholder),
+                    text = stringResource(placeholderRes),
                     style = RuoTheme.typography.bodyLarge,
                     color = colors.inkSoft,
                 )
@@ -788,6 +1081,7 @@ private fun FloatingComposer(
             BasicTextField(
                 value = text,
                 onValueChange = onTextChange,
+                enabled = !isRecordingAudio && !isTranscribingAudio,
                 maxLines = 6,
                 textStyle = RuoTheme.typography.bodyLarge.copy(color = colors.ink),
                 cursorBrush = SolidColor(colors.ink),
@@ -797,24 +1091,133 @@ private fun FloatingComposer(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        Spacer(modifier = Modifier.width(8.dp))
-        val actionEnabled = isStreaming || canSend
-        val buttonBg = if (actionEnabled) colors.ink else colors.surfaceMuted
-        val buttonFg = if (actionEnabled) colors.onInk else colors.inkFaint
-        RuoRoundIconButton(
-            iconRes = if (isStreaming) RuoIcons.Stop else RuoIcons.ArrowUp,
-            contentDescription = stringResource(
-                if (isStreaming) R.string.cd_stop_streaming else R.string.cd_send_message,
-            ),
-            onClick = { if (isStreaming) onStop() else onSend() },
-            enabled = actionEnabled,
-            visualSize = 44.dp,
-            iconSize = 20.dp,
-            elevated = false,
-            containerColor = buttonBg,
-            contentColor = buttonFg,
-        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box {
+                RuoRoundIconButton(
+                    iconRes = RuoIcons.NewChat,
+                    contentDescription = stringResource(R.string.cd_attach),
+                    onClick = { showAttachMenu = true },
+                    enabled = !isStreaming && !isRecordingAudio,
+                    visualSize = 38.dp,
+                    iconSize = 20.dp,
+                    elevated = false,
+                    containerColor = colors.surfaceMuted,
+                    contentColor = colors.ink,
+                )
+                DropdownMenu(
+                    expanded = showAttachMenu,
+                    onDismissRequest = { showAttachMenu = false },
+                    containerColor = colors.surface,
+                    shape = RoundedCornerShape(20.dp),
+                ) {
+                    AttachMenuOption(
+                        iconRes = RuoIcons.Camera,
+                        label = stringResource(R.string.attach_camera),
+                        onClick = {
+                            showAttachMenu = false
+                            onCameraClick()
+                        },
+                    )
+                    AttachMenuOption(
+                        iconRes = RuoIcons.Photos,
+                        label = stringResource(R.string.attach_photos),
+                        onClick = {
+                            showAttachMenu = false
+                            onPhotosClick()
+                        },
+                    )
+                    AttachMenuOption(
+                        iconRes = RuoIcons.Files,
+                        label = stringResource(R.string.attach_files),
+                        onClick = {
+                            showAttachMenu = false
+                            onFilesClick()
+                        },
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.weight(1f))
+
+            RuoRoundIconButton(
+                iconRes = if (isRecordingAudio) RuoIcons.Stop else RuoIcons.Mic,
+                contentDescription = stringResource(
+                    if (isRecordingAudio) R.string.cd_stop_recording else R.string.cd_mic,
+                ),
+                onClick = onMicClick,
+                enabled = !isStreaming && !isTranscribingAudio,
+                visualSize = 38.dp,
+                iconSize = 20.dp,
+                elevated = false,
+                containerColor = if (isRecordingAudio) colors.ink else Color.Transparent,
+                contentColor = if (isRecordingAudio) colors.onInk else colors.ink,
+            )
+
+            Spacer(modifier = Modifier.width(6.dp))
+
+            val actionEnabled = isStreaming || canSend
+            val buttonBg = if (actionEnabled) colors.ink else colors.surfaceMuted
+            val buttonFg = if (actionEnabled) colors.onInk else colors.inkFaint
+            RuoRoundIconButton(
+                iconRes = if (isStreaming) RuoIcons.Stop else RuoIcons.ArrowUp,
+                contentDescription = stringResource(
+                    if (isStreaming) R.string.cd_stop_streaming else R.string.cd_send_message,
+                ),
+                onClick = { if (isStreaming) onStop() else onSend() },
+                enabled = actionEnabled,
+                visualSize = 38.dp,
+                iconSize = 18.dp,
+                elevated = false,
+                containerColor = buttonBg,
+                contentColor = buttonFg,
+            )
+        }
     }
+}
+
+@Composable
+private fun AttachMenuOption(
+    iconRes: Int,
+    label: String,
+    onClick: () -> Unit,
+) {
+    val colors = RuoTheme.colors
+    DropdownMenuItem(
+        text = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(end = 12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(colors.surfaceMuted),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    RuoIcon(
+                        resId = iconRes,
+                        contentDescription = null,
+                        tint = colors.ink,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = label,
+                    style = RuoTheme.typography.bodyLarge,
+                    color = colors.ink,
+                )
+            }
+        },
+        onClick = onClick,
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -822,12 +1225,8 @@ private fun FloatingComposer(
 private fun RuoDrawerContent(
     conversations: List<ConversationSummary>,
     activeConversationId: String?,
-    searchQuery: String,
-    showSearch: Boolean,
     userEmail: String?,
-    onToggleSearch: () -> Unit,
-    onSearchChanged: (String) -> Unit,
-    onOpenHistory: () -> Unit,
+    onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
     onSelectConversation: (String) -> Unit,
     onRenameConversation: (ConversationSummary) -> Unit,
@@ -835,13 +1234,8 @@ private fun RuoDrawerContent(
     onNewChat: () -> Unit,
 ) {
     val colors = RuoTheme.colors
-    val filtered = remember(conversations, searchQuery) {
-        if (searchQuery.isBlank()) {
-            conversations
-        } else {
-            conversations.filter { it.title.contains(searchQuery, ignoreCase = true) }
-        }
-    }
+    var showAllChats by remember { mutableStateOf(false) }
+    val visibleChats = if (showAllChats) conversations else conversations.take(DRAWER_DEFAULT_CHATS)
 
     ModalDrawerSheet(
         modifier = Modifier
@@ -872,7 +1266,7 @@ private fun RuoDrawerContent(
                 RuoRoundIconButton(
                     iconRes = RuoIcons.Search,
                     contentDescription = stringResource(R.string.cd_search),
-                    onClick = onToggleSearch,
+                    onClick = onOpenSearch,
                     visualSize = 40.dp,
                     iconSize = 20.dp,
                     elevated = false,
@@ -880,40 +1274,14 @@ private fun RuoDrawerContent(
                 )
             }
 
-            if (showSearch) {
-                RuoSearchField(
-                    value = searchQuery,
-                    onValueChange = onSearchChanged,
-                    placeholder = stringResource(R.string.search_conversations_placeholder),
-                    clearContentDescription = stringResource(R.string.cd_clear_search),
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                )
-            }
-
-            DrawerDestinationRow(
-                title = stringResource(R.string.nav_history),
-                iconRes = RuoIcons.History,
-                onClick = onOpenHistory,
-            )
-            DrawerDestinationRow(
-                title = stringResource(R.string.nav_settings),
-                iconRes = RuoIcons.Settings,
-                onClick = onOpenSettings,
-            )
-
             HorizontalDivider(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
                 thickness = 1.dp,
                 color = colors.hairline,
             )
 
-            RuoSectionHeader(
-                title = stringResource(R.string.drawer_recent_label),
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-
             Box(modifier = Modifier.weight(1f)) {
-                if (filtered.isEmpty()) {
+                if (visibleChats.isEmpty()) {
                     Text(
                         text = stringResource(R.string.drawer_no_conversations),
                         style = RuoTheme.typography.body,
@@ -925,7 +1293,7 @@ private fun RuoDrawerContent(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     ) {
-                        items(filtered, key = { it.id }) { conv ->
+                        items(visibleChats, key = { it.id }) { conv ->
                             val isActive = conv.id == activeConversationId
                             var showConvMenu by remember { mutableStateOf(false) }
                             Box {
@@ -997,21 +1365,23 @@ private fun RuoDrawerContent(
                                 }
                             }
                         }
-                        item(key = "see_all") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clip(RuoTheme.shapes.pill)
-                                    .clickable(role = Role.Button, onClick = onOpenHistory)
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.see_all),
-                                    style = RuoTheme.typography.body,
-                                    color = colors.inkSoft,
-                                )
+                        if (!showAllChats && conversations.size > DRAWER_DEFAULT_CHATS) {
+                            item(key = "see_all") {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clip(RuoTheme.shapes.pill)
+                                        .clickable(role = Role.Button) { showAllChats = true }
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.see_all),
+                                        style = RuoTheme.typography.body,
+                                        color = colors.inkSoft,
+                                    )
+                                }
                             }
                         }
                     }
@@ -1067,36 +1437,5 @@ private fun RuoDrawerContent(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun DrawerDestinationRow(
-    title: String,
-    iconRes: Int,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 52.dp)
-            .padding(horizontal = 12.dp)
-            .clip(RuoTheme.shapes.pill)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RuoIcon(
-            resId = iconRes,
-            contentDescription = null,
-            size = 22.dp,
-            tint = RuoTheme.colors.ink,
-        )
-        Spacer(modifier = Modifier.width(12.dp))
-        Text(
-            text = title,
-            style = RuoTheme.typography.rowTitle,
-            color = RuoTheme.colors.ink,
-        )
     }
 }

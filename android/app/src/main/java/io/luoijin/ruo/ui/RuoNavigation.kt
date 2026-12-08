@@ -19,12 +19,14 @@ import io.luoijin.ruo.ui.auth.VerifyCodeScreen
 import io.luoijin.ruo.ui.chat.ChatIntent
 import io.luoijin.ruo.ui.chat.ChatScreen
 import io.luoijin.ruo.ui.chat.ChatViewModel
-import io.luoijin.ruo.ui.history.HistoryScreen
-import io.luoijin.ruo.ui.history.HistoryViewModel
+import io.luoijin.ruo.ui.search.SearchScreen
+import io.luoijin.ruo.ui.search.SearchViewModel
 import io.luoijin.ruo.ui.settings.AboutSettingsScreen
-import io.luoijin.ruo.ui.settings.PrivacySettingsScreen
+import io.luoijin.ruo.ui.settings.OpenSourceLicensesScreen
+import io.luoijin.ruo.ui.settings.PrivacyPolicyScreen
 import io.luoijin.ruo.ui.settings.SettingsScreen
 import io.luoijin.ruo.ui.settings.SettingsViewModel
+import io.luoijin.ruo.ui.settings.TermsOfUseScreen
 import io.luoijin.ruo.ui.settings.ThemeSettingsScreen
 import io.luoijin.ruo.ui.settings.UiLanguageSettingsScreen
 import kotlinx.serialization.Serializable
@@ -39,7 +41,7 @@ private data class VerifyRoute(val email: String)
 private data class ChatRoute(val conversationId: String? = null)
 
 @Serializable
-private data object HistoryRoute
+private data object SearchRoute
 
 @Serializable
 private data object SettingsRoute
@@ -51,10 +53,16 @@ private data object ThemeRoute
 private data object UiLanguageRoute
 
 @Serializable
-private data object PrivacyRoute
+private data object AboutRoute
 
 @Serializable
-private data object AboutRoute
+private data object PrivacyPolicyRoute
+
+@Serializable
+private data object TermsOfUseRoute
+
+@Serializable
+private data object OpenSourceLicensesRoute
 
 @Composable
 fun RuoNavigation(
@@ -124,8 +132,9 @@ fun RuoNavigation(
             ChatScreen(
                 viewModel = chatVm,
                 initialConversationId = route.conversationId,
-                onOpenHistory = { navController.navigate(HistoryRoute) },
+                onOpenSearch = { navController.navigate(SearchRoute) },
                 onOpenSettings = { navController.navigate(SettingsRoute) },
+                onOpenPrivacyPolicy = { navController.navigate(PrivacyPolicyRoute) },
                 onSignedOut = {
                     navController.navigate(SignInRoute) {
                         popUpTo(0) { inclusive = true }
@@ -134,14 +143,14 @@ fun RuoNavigation(
             )
         }
 
-        composable<HistoryRoute> {
-            val historyVm: HistoryViewModel = viewModel(factory = viewModelFactory)
+        composable<SearchRoute> {
+            val searchVm: SearchViewModel = viewModel(factory = viewModelFactory)
             val chatEntry = remember {
                 runCatching { navController.getBackStackEntry<ChatRoute>() }.getOrNull()
             }
             val chatVm: ChatViewModel? = chatEntry?.let { viewModel(viewModelStoreOwner = it, factory = viewModelFactory) }
-            HistoryScreen(
-                viewModel = historyVm,
+            SearchScreen(
+                viewModel = searchVm,
                 onBack = { navController.popBackStack() },
                 onOpenConversation = { conversationId ->
                     chatVm?.onIntent(ChatIntent.OpenConversation(conversationId))
@@ -157,7 +166,6 @@ fun RuoNavigation(
                 onBack = { navController.popBackStack() },
                 onOpenTheme = { navController.navigate(ThemeRoute) },
                 onOpenAppLanguage = { navController.navigate(UiLanguageRoute) },
-                onOpenPrivacy = { navController.navigate(PrivacyRoute) },
                 onOpenAbout = { navController.navigate(AboutRoute) },
                 onSignedOut = {
                     navController.navigate(SignInRoute) {
@@ -189,12 +197,25 @@ fun RuoNavigation(
             )
         }
 
-        composable<PrivacyRoute> {
-            PrivacySettingsScreen(onBack = { navController.popBackStack() })
+        composable<AboutRoute> {
+            AboutSettingsScreen(
+                onBack = { navController.popBackStack() },
+                onOpenPrivacyPolicy = { navController.navigate(PrivacyPolicyRoute) },
+                onOpenTerms = { navController.navigate(TermsOfUseRoute) },
+                onOpenLicenses = { navController.navigate(OpenSourceLicensesRoute) },
+            )
         }
 
-        composable<AboutRoute> {
-            AboutSettingsScreen(onBack = { navController.popBackStack() })
+        composable<PrivacyPolicyRoute> {
+            PrivacyPolicyScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable<TermsOfUseRoute> {
+            TermsOfUseScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable<OpenSourceLicensesRoute> {
+            OpenSourceLicensesScreen(onBack = { navController.popBackStack() })
         }
     }
 }

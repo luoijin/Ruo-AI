@@ -33,11 +33,8 @@
     <string name="cd_settings">Open settings</string>
     <string name="cd_back">Go back</string>
     <string name="cd_clear_search">Clear search</string>
-    <string name="nav_history">History</string>
-    <string name="nav_settings">Settings</string>
     <string name="new_chat">New chat</string>
     <string name="see_all">See all</string>
-    <string name="drawer_recent_label">RECENT</string>
     <string name="drawer_no_conversations">No conversations yet.</string>
     <string name="default_conversation_title">New chat</string>
 
@@ -77,9 +74,10 @@
     <string name="cd_cancel_edit">Cancel edit</string>
 
     <!-- Privacy & About -->
-    <string name="privacy_sheet_title">privacy.</string>
-    <string name="privacy_notice_body">Ruo AI uses the free Gemini API tier. Under Google\'s free tier terms, submitted prompts and replies may be used by Google to improve its products. Avoid sharing sensitive personal information. Your cached chats on this phone are encrypted locally.</string>
-    <string name="privacy_sheet_accept">Got it</string>
+    <string name="privacy_sheet_title">before you start.</string>
+    <string name="privacy_notice_body">Your messages are sent to Google\'s Gemini API to generate replies. On the free tier, Google may use submitted content to improve its products. Please don\'t enter sensitive personal information such as passwords, ID numbers or health details.</string>
+    <string name="privacy_sheet_accept">i understand</string>
+    <string name="privacy_sheet_more">read the full policy</string>
 
     <!-- Languages -->
     <string name="lang_auto">Auto-detect</string>
@@ -101,10 +99,9 @@
     <string name="err_unauthenticated">Session expired. Please sign in again.</string>
     <string name="err_generic">Something went wrong. Try again.</string>
 
-    <!-- History -->
-    <string name="history_title">history.</string>
+    <!-- Search -->
     <string name="search_conversations_placeholder">Search conversations</string>
-    <string name="history_empty">No matching conversations.</string>
+    <string name="search_empty">No matching conversations.</string>
 
     <!-- Settings -->
     <string name="settings_title">settings.</string>
@@ -118,21 +115,43 @@
     <string name="settings_app_language">App language</string>
     <string name="response_language_title">response language.</string>
     <string name="app_language_title">app language.</string>
-    <string name="settings_section_about">ABOUT &amp; PRIVACY</string>
-    <string name="settings_privacy">Privacy</string>
+    <string name="settings_section_about">ABOUT</string>
     <string name="settings_about">About</string>
-    <string name="privacy_title">privacy.</string>
-    <string name="about_title">about.</string>
-    <string name="about_version_label">Version</string>
-    <string name="about_licenses_header">OPEN-SOURCE LICENSES</string>
+    <string name="settings_privacy_policy">privacy policy</string>
+    <string name="settings_terms">terms of use</string>
+    <string name="settings_signout_title">sign out?</string>
+    <string name="settings_signout_body">This removes the local copy of your conversations from this device. Messages that have not been sent will be lost.</string>
+    <string name="settings_about_licenses">open-source licenses</string>
+    <string name="legal_draft_label">DRAFT - DEMO BUILD</string>
+    <string name="privacy_title">privacy policy</string>
+    <string name="terms_title">terms of use</string>
+    <string name="about_licenses_title">open source licenses</string>
+    <string name="about_title">About</string>
+    <string name="about_app_name">Ruo AI for Android</string>
     <string name="about_licenses_body">Plus Jakarta Sans (SIL Open Font License 1.1)\nSolar Icons by 480 Design (CC BY 4.0)\nSQLCipher (BSD-style)\nUniFFI (MPL-2.0)</string>
     <string name="settings_sign_out">Sign out</string>
     <string name="theme_title">theme.</string>
     <string name="theme_automatic">Automatic</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
-    <string name="sign_out_dialog_title">Sign out?</string>
-    <string name="sign_out_dialog_message">Signing out removes cached conversations and local encrypted data from this device.</string>
     <string name="sign_out_confirm">Sign out</string>
     <string name="cancel">Cancel</string>
+    <string name="cd_attach">Attach media or file</string>
+    <string name="attach_camera">Camera</string>
+    <string name="attach_photos">Photos</string>
+    <string name="attach_files">Files</string>
+    <string name="cd_mic">Voice input</string>
+    <string name="cd_stop_recording">Stop recording</string>
+    <string name="cd_remove_attachment">Remove attachment</string>
+    <string name="composer_listening">Listening… tap mic to stop</string>
+    <string name="composer_transcribing">Transcribing audio…</string>
+    <string name="attachment_status_uploading">Uploading…</string>
+    <string name="attachment_status_failed">Upload failed</string>
+    <string name="mic_permission_denied">Microphone permission is needed for voice input.</string>
+    <string name="attachment_too_large">File is too large (max 15 MB).</string>
+    <string name="transcribe_failed">Couldn\'t transcribe audio. Try again.</string>
+    <string name="export_text">Export as text</string>
+    <string name="export_pdf">Export as PDF</string>
+    <string name="export_chooser_title">Export document</string>
+    <string name="export_failed">Couldn\'t export the document. Try again.</string>
 </resources>

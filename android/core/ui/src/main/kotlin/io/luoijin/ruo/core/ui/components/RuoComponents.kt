@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -221,8 +222,14 @@ fun RuoSecondaryButton(
     enabled: Boolean = true,
     @DrawableRes leadingIcon: Int? = null,
     isDestructive: Boolean = false,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
 ) {
     val colors = RuoTheme.colors
+    val minContentHeight = (
+        RuoTheme.spacing.minTouchTarget -
+            contentPadding.calculateTopPadding() -
+            contentPadding.calculateBottomPadding()
+        ).coerceAtLeast(0.dp)
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -256,7 +263,9 @@ fun RuoSecondaryButton(
         border = BorderStroke(1.dp, borderColor),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+            modifier = Modifier
+                .padding(contentPadding)
+                .heightIn(min = minContentHeight),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {

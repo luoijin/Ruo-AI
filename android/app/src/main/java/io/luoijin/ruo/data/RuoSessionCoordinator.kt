@@ -21,6 +21,7 @@ class RuoSessionCoordinator @Inject constructor(
     @ApplicationContext private val context: Context,
     private val sessionPreferences: SessionPreferences,
     private val authApiClient: AuthApiClient,
+    private val mediaApiClient: MediaApiClient,
 ) {
     private val clientMutex = Mutex()
     private val refreshMutex = Mutex()
@@ -165,6 +166,76 @@ class RuoSessionCoordinator @Inject constructor(
     private fun applyProfilePreferences(user: AuthUser) {
         sessionPreferences.setUiLang(UiLanguageOption.fromCode(user.uiLang))
         sessionPreferences.setPreferredAiLang(AiLanguageOption.fromCode(user.preferredAiLang))
+    }
+
+    suspend fun prepareImage(uri: android.net.Uri): PreparedMedia =
+        mediaApiClient.prepareImageBytes(context, uri)
+
+    suspend fun readFile(uri: android.net.Uri): PreparedMedia =
+        mediaApiClient.readFileBytes(context, uri)
+
+    suspend fun uploadAttachment(
+        filename: String,
+        mimeType: String,
+        bytes: ByteArray,
+    ): MediaResult<UploadedAttachment> = runMediaRequest { accessToken ->
+        mediaApiClient.uploadAttachment(
+            baseUrl = sessionPreferences.baseUrl,
+            accessToken = accessToken,
+            filename = filename,
+            mimeType = mimeType,
+            bytes = bytes,
+        )
+    }
+
+    suspend fun transcribeAudio(
+        audioFile: java.io.File,
+        mimeType: String = "audio/mp4",
+        languageHint: String? = null,
+    ): MediaResult<TranscriptionResponse> = runMediaRequest { accessToken ->
+        mediaApiClient.transcribeAudio(
+            baseUrl = sessionPreferences.baseUrl,
+            accessToken = accessToken,
+            audioFile = audioFile,
+            mimeType = mimeType,
+            languageHint = languageHint,
+        )
+    }
+
+    suspend fun exportAttachment(
+        attachmentId: String,
+        format: String,
+    ): MediaResult<ExportedFile> = runMediaRequest { accessToken ->
+        mediaApiClient.exportAttachment(
+            baseUrl = sessionPreferences.baseUrl,
+            accessToken = accessToken,
+            attachmentId = attachmentId,
+            format = format,
+        )
+    }
+
+    private suspend fun <T> runMediaRequest(
+        call: suspend (accessToken: String) -> MediaResult<T>,
+    ): MediaResult<T> {
+        val tokens = sessionPreferences.readTokens()
+            ?: return MediaResult.Error(MediaFailure(MediaFailureCode.UNAUTHENTICATED))
+        val first = call(tokens.accessToken)
+        val result = if (first is MediaResult.Error && first.failure.code == MediaFailureCode.UNAUTHENTICATED) {
+            if (!refreshSession()) {
+                return first
+            }
+            val refreshed = sessionPreferences.readTokens() ?: return first
+            call(refreshed.accessToken)
+        } else {
+            first
+        }
+        when (result) {
+            is MediaResult.Success -> _isOffline.value = false
+            is MediaResult.Error -> if (result.failure.code == MediaFailureCode.NETWORK) {
+                _isOffline.value = true
+            }
+        }
+        return result
     }
 
     suspend fun signOut() {

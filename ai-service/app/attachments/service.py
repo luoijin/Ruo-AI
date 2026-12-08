@@ -308,9 +308,7 @@ async def build_attachment_context_and_citations(
             category=ext.category,
         )
         export_hint = (
-            f"Attachment `{att.filename}` (id={att.id}, category={ext.category}, pages={att.page_count}, "
-            f"export_txt=/v1/attachments/{att.id}/export?format=txt, "
-            f"export_pdf=/v1/attachments/{att.id}/export?format=pdf):\n{wrapped}"
+            f"Attachment `{att.filename}` (id={att.id}, category={ext.category}, pages={att.page_count}):\n{wrapped}"
         )
         context_blocks.append(export_hint)
         snippet = ext.full_markdown.replace("\n", " ").strip()[:180]
@@ -336,9 +334,7 @@ async def build_attachment_context_and_citations(
                 page=page,
             )
             context_blocks.append(
-                f"Attachment `{att.filename}` (id={att.id}, category={ext.category}, page={page}, "
-                f"export_txt=/v1/attachments/{att.id}/export?format=txt, "
-                f"export_pdf=/v1/attachments/{att.id}/export?format=pdf):\n{wrapped}"
+                f"Attachment `{att.filename}` (id={att.id}, category={ext.category}, page={page}):\n{wrapped}"
             )
             citations.append(
                 {

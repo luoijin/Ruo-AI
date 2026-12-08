@@ -95,6 +95,16 @@ class RuoClient private constructor(
         core.listConversations(query, limit, beforeUpdatedAtUs, beforeId)
     }
 
+    suspend fun listAllConversations(query: String? = null): List<ConversationSummary> =
+        pageThroughConversations { beforeUpdatedAtUs, beforeId ->
+            listConversations(
+                query = query,
+                limit = CONVERSATION_PAGE_SIZE.toUInt(),
+                beforeUpdatedAtUs = beforeUpdatedAtUs,
+                beforeId = beforeId,
+            )
+        }
+
     suspend fun listMessages(
         conversationId: String,
         limit: UInt = 50u,
@@ -330,4 +340,23 @@ private fun ULong?.toSafeLong(): Long? = when {
     this == null -> null
     this > Long.MAX_VALUE.toULong() -> Long.MAX_VALUE
     else -> toLong()
+}
+
+private const val CONVERSATION_PAGE_SIZE = 100
+
+internal suspend fun pageThroughConversations(
+    pageSize: Int = CONVERSATION_PAGE_SIZE,
+    fetch: suspend (beforeUpdatedAtUs: Long?, beforeId: String?) -> List<ConversationSummary>,
+): List<ConversationSummary> {
+    val all = mutableListOf<ConversationSummary>()
+    var beforeUpdatedAtUs: Long? = null
+    var beforeId: String? = null
+    while (true) {
+        val page = fetch(beforeUpdatedAtUs, beforeId)
+        all += page
+        if (page.size < pageSize) return all
+        val last = page.last()
+        beforeUpdatedAtUs = last.updatedAtUs
+        beforeId = last.id
+    }
 }
