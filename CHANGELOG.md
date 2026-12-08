@@ -82,6 +82,7 @@ Every merged change updates this file under `[Unreleased]`.
 - Rust Core: `STREAM_IN_PROGRESS` now maps to retryable `STREAM_BUSY` (bounded wait honoring `retry_after_sec`) instead of `CONFLICT`; `CONFLICT` is reserved for `CONFLICT`/`CONVERSATION_ID_CONFLICT`/`IDEMPOTENCY_CONFLICT`. This supersedes Round 2 #14's `STREAM_IN_PROGRESS`->`CONFLICT` mapping; `docs/API_CONTRACT.md` aligned + `CoreException.StreamBusy` + `CoreFailureCode.STREAM_BUSY`.
 
 ### Fixed
+- Attachment prompts no longer include raw export URLs or expose the untrusted wrapper/context; response guidance requests plain-text math.
 - Fixed `OutboxStatus.retry_after_sec` missing `#[uniffi(default)]` so added optional record fields cannot break existing callers. *(PR #17)*
 - Reject out-of-range aware sync cursor timestamps with 422 `INVALID_CURSOR` instead of `OverflowError` / 500. *(integration)*
 - Fixed the Android CI debug APK signer check to compare against the certificate for the configured key alias instead of the first certificate in the keystore, which could block stable debug APK publication for Gate 4A device validation.
