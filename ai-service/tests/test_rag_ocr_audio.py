@@ -168,8 +168,9 @@ async def test_attachment_pdf_ocr_classification_export_and_chat_citations(clien
     assert f'"attachment_id": "{att_id}"' in msg_resp.text
     sys_prompt = spy.requests[-1].system_instruction or ""
     assert "category=Sports" in sys_prompt
-    assert "export?format=txt" in sys_prompt
-    assert "export?format=pdf" in sys_prompt
+    assert "Export buttons shown under the attached file" in sys_prompt
+    assert "export?format=txt" not in sys_prompt
+    assert "export?format=pdf" not in sys_prompt
     assert "<untrusted_document_data" in sys_prompt
 
 

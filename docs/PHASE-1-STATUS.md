@@ -3,6 +3,11 @@
 - **Purpose:** Single source of truth for Phase 1 gate state; Lead-only (updated by sole engineer in 4-day deadline mode). Refreshed 2026-12-08 (Day 3).
 - **Current Gate:** **Gate 4 (Compose screens + M1–M4 deadline build)** — Day 2 merged (`71720ab`); Day 3 (`feat/day3-history-actions-privacy-offline`) ready for verification.
 
+## Sequential PR update (2026-12-08)
+- **Android UI PR #35:** merged by squash at `e68775375dabf320fa139673557e748e4ffd19c7` from head `e619490006655be9d2b4188f4d6e66a8f130c2e9`; CI run `48068333318` passed 4/4. The exact-head review verdict is recorded in [PR #35](https://github.com/luoijin/Ruo-AI/pull/35#issuecomment-7518525245).
+- **Backend prompt safety PR #36:** open against `main` from `agent/backend/prompt-safety`, based on the merged `main` tip. The old `feat/media-chat-ui-source` is a bundled source snapshot, not a PR candidate.
+- **Owner waiver:** For this single-agent backend prompt PR only, the owner explicitly waived the independent Reviewer-verdict requirement by answering **"waive"**. CI and the Lead checklist remain mandatory; this does not approve Gate 4A or any other PR.
+
 ## Composer attachments & voice snapshot (2026-12-08)
 - **Android (`feat/composer-attachments-mic`):**
   - Removed upper-right `+` (`NewChat`) button from `ChatTopBar` (New Chat remains in the navigation drawer).
