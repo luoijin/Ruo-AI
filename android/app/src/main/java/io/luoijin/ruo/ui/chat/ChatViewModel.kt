@@ -320,7 +320,6 @@ class ChatViewModel(
                                 },
                             )
                         }
-                        sessionCoordinator.acknowledgeUploadedAttachment(result.value.id)
                     }
                 }
                 is MediaResult.Error -> {
@@ -805,6 +804,7 @@ class ChatViewModel(
                     when (event) {
                         is StreamEvent.Meta -> {
                             sessionCoordinator.reportNetworkStatus(false)
+                            request.attachmentIds.forEach(sessionCoordinator::acknowledgeUploadedAttachment)
                             isReplayStream = event.value.replayed
                             firstReplayDeltaPending = isReplayStream
                             val metaStep = event.value.studyStep
