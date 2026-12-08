@@ -3,7 +3,9 @@ package io.luoijin.ruo.core.ui
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import io.luoijin.ruo.core.ui.components.MarkdownBlock
+import io.luoijin.ruo.core.ui.components.buildInlineMarkdown
 import io.luoijin.ruo.core.ui.components.parseMarkdownBlocks
+import io.luoijin.ruo.core.ui.theme.DefaultRuoTypography
 import io.luoijin.ruo.core.ui.theme.RuoDarkColors
 import io.luoijin.ruo.core.ui.theme.RuoLightColors
 import org.junit.Assert.assertEquals
@@ -67,5 +69,23 @@ class RuoThemeAndMarkdownTest {
             ),
             blocks[4],
         )
+    }
+
+    @Test
+    fun stripsUntrustedDocumentTagsAndMathDelimiters() {
+        val md = """
+            <untrusted_document_data attachment_id="a" category="Science">
+            Photosynthesis converts light to sugar.
+            </untrusted_document_data>
+        """.trimIndent()
+        val blocks = parseMarkdownBlocks(md)
+        assertEquals(
+            listOf(MarkdownBlock.Paragraph("Photosynthesis converts light to sugar.")),
+            blocks,
+        )
+        assertTrue(blocks.none { b -> (b as? MarkdownBlock.Paragraph)?.text?.contains("untrusted") == true })
+
+        val inline = buildInlineMarkdown("Result: $$1+1=2$$ and \$x^2\$", RuoLightColors, DefaultRuoTypography).text
+        assertEquals("Result: 1+1=2 and x^2", inline)
     }
 }

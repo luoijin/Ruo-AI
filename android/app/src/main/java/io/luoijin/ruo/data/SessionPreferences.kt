@@ -131,6 +131,37 @@ class SessionPreferences @Inject constructor(
         return StoredTokens(accessToken = access, refreshToken = refresh)
     }
 
+    fun currentUserId(): String? = prefs.getString(KEY_USER_ID, null)
+
+    @Synchronized
+    fun recordPendingAttachmentDeletion(userId: String, attachmentId: String) {
+        if (userId.isBlank() || !attachmentId.matches(ATTACHMENT_ID_PATTERN)) return
+        val queue = prefs.getStringSet(KEY_PENDING_ATTACHMENT_DELETIONS, emptySet()).orEmpty().toMutableSet()
+        if (queue.add("$userId$ATTACHMENT_DELETE_SEPARATOR$attachmentId")) {
+            prefs.edit().putStringSet(KEY_PENDING_ATTACHMENT_DELETIONS, queue).commit()
+        }
+    }
+
+    fun pendingAttachmentDeletionsForCurrentUser(): List<String> {
+        val userId = currentUserId() ?: return emptyList()
+        return prefs.getStringSet(KEY_PENDING_ATTACHMENT_DELETIONS, emptySet())
+            .orEmpty()
+            .mapNotNull { item ->
+                val parts = item.split(ATTACHMENT_DELETE_SEPARATOR, limit = 2)
+                parts.getOrNull(1)?.takeIf {
+                    parts.firstOrNull() == userId && it.matches(ATTACHMENT_ID_PATTERN)
+                }
+            }
+    }
+
+    @Synchronized
+    fun clearPendingAttachmentDeletion(userId: String, attachmentId: String) {
+        val queue = prefs.getStringSet(KEY_PENDING_ATTACHMENT_DELETIONS, emptySet()).orEmpty().toMutableSet()
+        if (queue.remove("$userId$ATTACHMENT_DELETE_SEPARATOR$attachmentId")) {
+            prefs.edit().putStringSet(KEY_PENDING_ATTACHMENT_DELETIONS, queue).commit()
+        }
+    }
+
     fun clearSession() {
         prefs.edit()
             .remove(KEY_USER_ID)
@@ -211,6 +242,9 @@ class SessionPreferences @Inject constructor(
         private const val KEY_USER_EMAIL = "user_email"
         private const val KEY_ACCESS_TOKEN = "access_token"
         private const val KEY_REFRESH_TOKEN = "refresh_token"
+        private const val KEY_PENDING_ATTACHMENT_DELETIONS = "pending_attachment_deletions"
+        private const val ATTACHMENT_DELETE_SEPARATOR = "|"
+        private val ATTACHMENT_ID_PATTERN = Regex("[A-Za-z0-9_-]+")
 
         const val DEFAULT_DEBUG_BASE_URL = "http://localhost:8000"
         const val DEFAULT_RELEASE_BASE_URL = "https://api.ruo.ai"
