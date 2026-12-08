@@ -123,7 +123,7 @@ fun SettingsScreen(
         Spacer(modifier = Modifier.height(6.dp))
         RuoGroupedList {
             val themeLabel = when (state.themeMode) {
-                ThemeMode.AUTOMATIC -> stringResource(R.string.theme_automatic)
+                ThemeMode.AUTOMATIC -> stringResource(R.string.theme_system)
                 ThemeMode.LIGHT -> stringResource(R.string.theme_light)
                 ThemeMode.DARK -> stringResource(R.string.theme_dark)
             }
@@ -203,23 +203,24 @@ fun ThemeSettingsScreen(
 
         RuoGroupedList {
             RuoCheckRow(
-                title = stringResource(R.string.theme_automatic),
+                title = stringResource(R.string.theme_system),
                 selected = state.themeMode == ThemeMode.AUTOMATIC,
                 onClick = { viewModel.selectTheme(ThemeMode.AUTOMATIC) },
+                showSelectionIndicator = false,
             )
             RuoGroupedDivider()
             RuoCheckRow(
                 title = stringResource(R.string.theme_light),
                 selected = state.themeMode == ThemeMode.LIGHT,
-                leadingIcon = RuoIcons.Sun,
                 onClick = { viewModel.selectTheme(ThemeMode.LIGHT) },
+                showSelectionIndicator = false,
             )
             RuoGroupedDivider()
             RuoCheckRow(
                 title = stringResource(R.string.theme_dark),
                 selected = state.themeMode == ThemeMode.DARK,
-                leadingIcon = RuoIcons.Moon,
                 onClick = { viewModel.selectTheme(ThemeMode.DARK) },
+                showSelectionIndicator = false,
             )
         }
     }
@@ -300,6 +301,7 @@ fun UiLanguageSettingsScreen(
                     title = stringResource(option.labelRes),
                     selected = state.uiLang == option,
                     onClick = { viewModel.selectUiLang(option) },
+                    showSelectionIndicator = false,
                 )
             }
         }

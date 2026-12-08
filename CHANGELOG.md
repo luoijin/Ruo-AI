@@ -17,6 +17,12 @@ Every merged change updates this file under `[Unreleased]`.
 - **Security**: vulnerability fixes or hardening
 
 ## [Unreleased]
+### Fixed
+- Android chat history now keeps each prompt before its reply when both rows share a timestamp; the bottom composer gets a soft canvas fade, and reply actions align more closely with message content.
+
+### Changed
+- Android Settings labels are unified; About now uses the requested legal-link names, theme selection says System, and theme/language options no longer show circle indicators or unnecessary mode icons.
+
 ### Added
 - Android About legal pages: Privacy Policy, Terms of Use, and Open Source Licenses; demo notices and scrollable English/Filipino draft documents are loaded from app resources without external links.
 - Android composer attachments & voice input (`feat/composer-attachments-mic`): removed the upper-right `+` New Chat button from `ChatTopBar`, redesigned `FloatingComposer` into a two-row monochrome card with `+` on the left (opening a 3-option menu: `Camera`, `Photos`, `Files`) and inline `Mic` + `Send`/`Stop` on the far right, added `MediaApiClient` (<=2048px JPEG resize/EXIF-strip, 2 MB chunked `/v1/attachments/init` + `/v1/attachments/{id}/chunk`, and `/v1/audio/transcribe` placing transcripts into the composer for review-before-send per ADR-0006), and `MediaApiClientTest`.

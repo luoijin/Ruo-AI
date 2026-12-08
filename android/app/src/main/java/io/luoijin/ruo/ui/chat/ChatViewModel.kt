@@ -37,6 +37,7 @@ data class ChatMessageUi(
     val stableKey: String,
     val clientMsgId: String,
     val serverId: String? = null,
+    val createdAtUs: Long? = null,
     val role: MessageRole,
     val contentMd: String,
     val status: LocalMessageStatus,
@@ -48,6 +49,26 @@ data class ChatMessageUi(
     val canRetry: Boolean = false,
     val attachments: List<ChatAttachmentUi> = emptyList(),
 )
+
+internal fun orderLoadedConversationMessages(
+    newestFirst: List<ChatMessageUi>,
+): List<ChatMessageUi> {
+    // User and assistant rows from one stream share a timestamp; the DB ID tie-breaker can reverse them.
+    return newestFirst.asReversed()
+        .groupBy { it.createdAtUs }
+        .entries
+        .sortedBy { it.key ?: Long.MIN_VALUE }
+        .flatMap { (_, sameTimestampMessages) ->
+            sameTimestampMessages
+                .groupBy { it.clientMsgId }
+                .values
+                .flatMap { exchange ->
+                    exchange.sortedBy { message ->
+                        if (message.role == MessageRole.USER) 0 else 1
+                    }
+                }
+        }
+}
 
 data class ChatAttachmentUi(
     val name: String,
@@ -481,10 +502,10 @@ class ChatViewModel(
             val client = runCatching { sessionCoordinator.getClient() }.getOrNull() ?: return@launch
             val conversations = runCatching { client.listAllConversations() }.getOrDefault(emptyList())
             val selected = conversations.firstOrNull { it.id == conversationId }
-            val messages = runCatching { client.listMessages(conversationId, limit = 100u) }
+            val newestFirst = runCatching { client.listMessages(conversationId, limit = 100u) }
                 .getOrDefault(emptyList())
-                .reversed()
                 .map { it.toUi() }
+            val messages = orderLoadedConversationMessages(newestFirst)
             val draft = runCatching { client.getDraft(conversationId) }.getOrNull().orEmpty()
             _uiState.update {
                 it.copy(
@@ -993,6 +1014,7 @@ class ChatViewModel(
             role = role,
             contentMd = contentMd,
             status = status,
+            createdAtUs = createdAtUs,
             canRetry = role == MessageRole.ASSISTANT && status == LocalMessageStatus.FAILED,
         )
     }

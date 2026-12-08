@@ -104,7 +104,7 @@
     <string name="search_empty">No matching conversations.</string>
 
     <!-- Settings -->
-    <string name="settings_title">settings.</string>
+    <string name="settings_title">settings</string>
     <string name="settings_section_appearance">APPEARANCE</string>
     <string name="settings_section_study_language">STUDY &amp; LANGUAGE</string>
     <string name="settings_section_account">ACCOUNT</string>
@@ -114,24 +114,24 @@
     <string name="settings_study_mode_subtitle">Start new chats with step-by-step hints</string>
     <string name="settings_app_language">App language</string>
     <string name="response_language_title">response language.</string>
-    <string name="app_language_title">app language.</string>
+    <string name="app_language_title">app language</string>
     <string name="settings_section_about">ABOUT</string>
     <string name="settings_about">About</string>
-    <string name="settings_privacy_policy">privacy policy</string>
-    <string name="settings_terms">terms of use</string>
+    <string name="settings_privacy_policy">Privacy policy</string>
+    <string name="settings_terms">Terms of use</string>
     <string name="settings_signout_title">sign out?</string>
     <string name="settings_signout_body">This removes the local copy of your conversations from this device. Messages that have not been sent will be lost.</string>
-    <string name="settings_about_licenses">open-source licenses</string>
+    <string name="settings_about_licenses">Open source licenses</string>
     <string name="legal_draft_label">DRAFT - DEMO BUILD</string>
     <string name="privacy_title">privacy policy</string>
     <string name="terms_title">terms of use</string>
     <string name="about_licenses_title">open source licenses</string>
-    <string name="about_title">About</string>
+    <string name="about_title">about</string>
     <string name="about_app_name">Ruo AI for Android</string>
     <string name="about_licenses_body">Plus Jakarta Sans (SIL Open Font License 1.1)\nSolar Icons by 480 Design (CC BY 4.0)\nSQLCipher (BSD-style)\nUniFFI (MPL-2.0)</string>
     <string name="settings_sign_out">Sign out</string>
-    <string name="theme_title">theme.</string>
-    <string name="theme_automatic">Automatic</string>
+    <string name="theme_title">theme</string>
+    <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="sign_out_confirm">Sign out</string>

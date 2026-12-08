@@ -5,8 +5,10 @@
 
 ## Sequential PR update (2026-12-08)
 - **Android UI PR #35:** merged by squash at `e68775375dabf320fa139673557e748e4ffd19c7` from head `e619490006655be9d2b4188f4d6e66a8f130c2e9`; CI run `48068333318` passed 4/4. The exact-head review verdict is recorded in [PR #35](https://github.com/luoijin/Ruo-AI/pull/35#issuecomment-7518525245).
-- **Backend prompt safety PR #36:** open against `main` from `agent/backend/prompt-safety`, based on the merged `main` tip. The old `feat/media-chat-ui-source` is a bundled source snapshot, not a PR candidate.
+- **Backend prompt safety PR #36:** merged by squash at `f19e448ec97909c731bd4ac8d37584053a27bd65` from head `d764ccd400df6554462582a8e328a960512adfdd`; CI run `48072502157` passed 4/4 and the Lead checklist is recorded in [PR #36](https://github.com/luoijin/Ruo-AI/pull/36#issuecomment-7518948164). The old `feat/media-chat-ui-source` is a bundled source snapshot, not a PR candidate.
+- **Android chat sequence/UI PR #37:** open from `agent/android/chat-sequence-ui`; implementing timestamp-tied prompt/reply ordering and the requested chat/settings polish. Local Gradle 9.5.0 build, tests, lint, and APK install/launch on RKY-LX2 completed; PR CI and exact-head review are pending after the status update.
 - **Owner waiver:** For this single-agent backend prompt PR only, the owner explicitly waived the independent Reviewer-verdict requirement by answering **"waive"**. CI and the Lead checklist remain mandatory; this does not approve Gate 4A or any other PR.
+- **Owner approval:** On 2026-12-08, the owner approved **PR #37 only** for merge after its exact-head review and CI pass. This does not approve Gate 4A or other UI work.
 
 ## Composer attachments & voice snapshot (2026-12-08)
 - **Android (`feat/composer-attachments-mic`):**

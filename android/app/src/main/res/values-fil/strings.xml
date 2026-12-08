@@ -104,7 +104,7 @@
     <string name="search_empty">Walang tugmang usapan.</string>
 
     <!-- Settings -->
-    <string name="settings_title">mga setting.</string>
+    <string name="settings_title">mga setting</string>
     <string name="settings_section_appearance">ANYO</string>
     <string name="settings_section_study_language">PAG-AARAL AT WIKA</string>
     <string name="settings_section_account">ACCOUNT</string>
@@ -114,24 +114,24 @@
     <string name="settings_study_mode_subtitle">Simulan ang bagong usapan gamit ang sunod-sunod na pahiwatig</string>
     <string name="settings_app_language">Wika ng app</string>
     <string name="response_language_title">wika ng sagot.</string>
-    <string name="app_language_title">wika ng app.</string>
+    <string name="app_language_title">wika ng app</string>
     <string name="settings_section_about">TUNGKOL</string>
     <string name="settings_about">Tungkol sa app</string>
-    <string name="settings_privacy_policy">patakaran sa privacy</string>
-    <string name="settings_terms">mga tuntunin ng paggamit</string>
+    <string name="settings_privacy_policy">Patakaran sa privacy</string>
+    <string name="settings_terms">Mga tuntunin ng paggamit</string>
     <string name="settings_signout_title">mag-sign out?</string>
     <string name="settings_signout_body">Aalisin nito sa device na ito ang lokal na kopya ng mga usapan mo. Mawawala ang mga mensaheng hindi pa naipapadala.</string>
-    <string name="settings_about_licenses">mga lisensya ng open-source</string>
+    <string name="settings_about_licenses">Mga lisensya ng open source</string>
     <string name="legal_draft_label">DRAFT - DEMO BUILD</string>
     <string name="privacy_title">patakaran sa privacy</string>
     <string name="terms_title">mga tuntunin ng paggamit</string>
     <string name="about_licenses_title">mga lisensya ng open-source</string>
-    <string name="about_title">Tungkol</string>
+    <string name="about_title">tungkol</string>
     <string name="about_app_name">Ruo AI para sa Android</string>
     <string name="about_licenses_body">Plus Jakarta Sans (SIL Open Font License 1.1)\nSolar Icons ng 480 Design (CC BY 4.0)\nSQLCipher (BSD-style)\nUniFFI (MPL-2.0)</string>
     <string name="settings_sign_out">Mag-sign out</string>
-    <string name="theme_title">tema.</string>
-    <string name="theme_automatic">Awtomatiko</string>
+    <string name="theme_title">tema</string>
+    <string name="theme_system">System</string>
     <string name="theme_light">Maliwanag</string>
     <string name="theme_dark">Madilim</string>
     <string name="sign_out_confirm">Mag-sign out</string>
