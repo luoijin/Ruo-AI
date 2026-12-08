@@ -3,7 +3,7 @@
 - **Purpose:** Define the threat model, controls, quotas, retention, disclosures, deletion/export, minors and Play compliance.
 - **Audience:** Engineers, agents, owner.
 - **Status:** Draft
-- **Last updated:** 2026-11-23
+- **Last updated:** 2026-12-08
 - **Related docs:** [AI_PIPELINE](AI_PIPELINE.md), [DATA_MODEL](DATA_MODEL.md), [RELEASE_PLAYBOOK](RELEASE_PLAYBOOK.md), [ADR-0008](decisions/ADR-0008-invite-only-beta.md)
 
 This is engineering guidance, not legal advice.
@@ -15,7 +15,7 @@ This is engineering guidance, not legal advice.
 | Traffic interception | TLS only; no cleartext in release builds |
 | Provider key leak | Key only on backend; never in app or repo |
 | Malicious uploads | Size caps, header-based type check, DOCX zip-bomb protection |
-| Prompt injection via documents | Isolation wrapper; no tool surface ([AI_PIPELINE](AI_PIPELINE.md)) |
+| Prompt injection via documents | Isolation wrapper; system prompts instruct the model not to echo wrapper markers or server export paths; no tool surface ([AI_PIPELINE](AI_PIPELINE.md)) |
 | Quota exhaustion by strangers | Invite-only enforced on backend ([ADR-0008](decisions/ADR-0008-invite-only-beta.md)); per-user quotas |
 | Token theft | Short-lived access tokens; rotating hashed refresh tokens |
 | Location leak from photos | EXIF/location stripped on device |
