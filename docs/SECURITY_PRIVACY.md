@@ -3,7 +3,7 @@
 - **Purpose:** Define the threat model, controls, quotas, retention, disclosures, deletion/export, minors and Play compliance.
 - **Audience:** Engineers, agents, owner.
 - **Status:** Draft
-- **Last updated:** 2026-12-08
+- **Last updated:** 2026-12-09
 - **Related docs:** [AI_PIPELINE](AI_PIPELINE.md), [DATA_MODEL](DATA_MODEL.md), [RELEASE_PLAYBOOK](RELEASE_PLAYBOOK.md), [ADR-0008](decisions/ADR-0008-invite-only-beta.md)
 
 This is engineering guidance, not legal advice.
@@ -11,7 +11,7 @@ This is engineering guidance, not legal advice.
 ## Threat model (summary) [v1]
 | Threat | Control |
 |---|---|
-| Stolen device reads history | SQLCipher; key wrapped by Android Keystore |
+| Stolen device reads history or cached attachments | SQLCipher; database and attachment-cache keys held by Android Keystore; attachment files and manifest encrypted |
 | Traffic interception | TLS only; no cleartext in release builds |
 | Provider key leak | Key only on backend; never in app or repo |
 | Malicious uploads | Size caps, header-based type check, DOCX zip-bomb protection |
@@ -31,7 +31,7 @@ This is engineering guidance, not legal advice.
 The free Gemini API tier uses submitted content to improve Google's products; the paid tier does not. The privacy policy and an in-app notice must say so plainly, before the user sends content. Moving to a paid tier later removes this. Free-tier eligibility of specific models is **UNVERIFIED**.
 
 ## Retention [v1]
-Raw uploads: purged after processing or within 24 hours. Persisting: extracted text and embeddings, messages, until the user deletes them or their account. Audio: not retained after transcription (confirm in implementation).
+Server-side raw uploads: purged after processing or within 24 hours. Encrypted originals on the device: retained until the conversation is deleted or the user signs out, subject to a 250 MB cache cap; new uploads are blocked when the cap is full until space is freed. The cache is not backed up. Persisting server-side: extracted text and embeddings, messages, until the user deletes them or their account. Audio: not retained after transcription (confirm in implementation).
 
 ## Deletion and export [v1]
 Account deletion in the app and via a public web URL (Google Play requirement), full cascade. Data export is asynchronous (`POST /me/export`). Both tested in Phase 5.

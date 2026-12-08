@@ -3,7 +3,7 @@
 - **Purpose:** Explain when and how to write an ADR.
 - **Audience:** Engineers and agents.
 - **Status:** Draft
-- **Last updated:** 2026-11-25
+- **Last updated:** 2026-12-09
 - **Related docs:** [AGENTS.md](../../AGENTS.md), [FOLDER_STRUCTURE](../FOLDER_STRUCTURE.md)
 
 ## Index
@@ -17,6 +17,7 @@
 - [ADR-0008](ADR-0008-invite-only-beta.md) Invite-only beta
 - [ADR-0009](ADR-0009-uniffi-version-and-toolchain.md) UniFFI version and toolchain
 - [ADR-0010](ADR-0010-sqlcipher-android-build.md) SQLCipher Android build configuration (Accepted)
+- [ADR-0011](ADR-0011-encrypted-attachment-cache.md) Encrypted device attachment cache (Accepted)
 
 ## Write a new ADR when
 - Changing or reopening a locked decision (needs owner approval).

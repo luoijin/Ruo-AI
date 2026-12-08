@@ -15,6 +15,7 @@ object RuoIcons {
     @DrawableRes val Close: Int = R.drawable.ic_close
     @DrawableRes val Copy: Int = R.drawable.ic_copy
     @DrawableRes val Delete: Int = R.drawable.ic_delete
+    @DrawableRes val Download: Int = R.drawable.ic_download
     @DrawableRes val Email: Int = R.drawable.ic_email
     @DrawableRes val Files: Int = R.drawable.ic_files
     @DrawableRes val History: Int = R.drawable.ic_history

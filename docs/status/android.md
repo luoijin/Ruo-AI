@@ -16,6 +16,10 @@
 
 **Owner approval (2026-12-08):** Owner approved PR #37 only for merge after exact-head review and CI pass. This is not Gate 4A approval.
 
+**Owner approval (2026-12-09):** Owner approved retaining encrypted device-local originals until conversation deletion, with a 250 MB cache cap that blocks new uploads until space is freed. Recorded in [ADR-0011](../decisions/ADR-0011-encrypted-attachment-cache.md). This approves the attachment behavior only; Gate 4A remains unapproved.
+
+**Current Android change (2026-12-09, `agent/android/chat-media-viewer`):** Added encrypted attachment caching, inline image previews, full-screen image/PDF viewers, download/copy/export actions, and loading/scroll-to-latest behavior when switching conversations. The local Android build, app unit tests, lint, instrumentation APK assembly, and Rust bridge unit tests passed. On RKY-LX2, the attachment-cache Keystore test passed; the existing SQLCipher instrumentation test failed because it expected `CoreException.InvalidKey` but received `CoreException.KeyUnavailable`. A follow-up device run could not start because ADB reported the phone offline. The debug APK was built, but a post-test app launch/smoke test is unverified. Local backend `/health` returned healthy, and `adb reverse tcp:8000 tcp:8000` was active before the device disconnected.
+
 **Verified for PR #37:** Squash-merged at `c8ca319bba6e0fc97c36c6a19f51ef72a4cad733` from head `395f3d3420a20514caaf9284cfb0f1168b85c137`; CI run `48098347347` passed 4/4. Gradle 9.5.0 Android build, unit tests, lint, instrumentation APK assembly, and rustbridge unit tests passed locally; focused chat-ordering regression test passed (1 test, 0 failures); final debug APK installed and launched on physical RKY-LX2. No visual acceptance walkthrough performed.
 
 **Blockers:** Gate 3B device evidence lost (re-run instrumentation tests from PR #5 artifacts). Gate 4 screens remain blocked until Gate 4A setup is recorded by Lead, except the owner-approved scope of PR #37.

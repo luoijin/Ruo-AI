@@ -3,7 +3,7 @@
 - **Purpose:** Record every notable change. Format: Keep a Changelog; versioning: Semantic Versioning.
 - **Audience:** Everyone.
 - **Status:** Draft
-- **Last updated:** 2026-12-07
+- **Last updated:** 2026-12-09
 - **Related docs:** [CONTRIBUTING.md](CONTRIBUTING.md), [AGENTS.md](AGENTS.md)
 
 Every merged change updates this file under `[Unreleased]`.
@@ -24,6 +24,7 @@ Every merged change updates this file under `[Unreleased]`.
 - Android Settings labels are unified; About now uses the requested legal-link names, theme selection says System, and theme/language options no longer show circle indicators or unnecessary mode icons.
 
 ### Added
+- Android chat attachment previews and full-screen image/PDF viewers, original-file downloads through the Storage Access Framework, text copy/PDF export, and a Keystore-encrypted 250 MB local attachment cache retained until conversation deletion.
 - Android About legal pages: Privacy Policy, Terms of Use, and Open Source Licenses; demo notices and scrollable English/Filipino draft documents are loaded from app resources without external links.
 - Android composer attachments & voice input (`feat/composer-attachments-mic`): removed the upper-right `+` New Chat button from `ChatTopBar`, redesigned `FloatingComposer` into a two-row monochrome card with `+` on the left (opening a 3-option menu: `Camera`, `Photos`, `Files`) and inline `Mic` + `Send`/`Stop` on the far right, added `MediaApiClient` (<=2048px JPEG resize/EXIF-strip, 2 MB chunked `/v1/attachments/init` + `/v1/attachments/{id}/chunk`, and `/v1/audio/transcribe` placing transcripts into the composer for review-before-send per ADR-0006), and `MediaApiClientTest`.
 - Backend AI pipeline (`ai-service/`): `pgvector` 768-dim `document_chunks` + GIN `tsvector` hybrid RAG search (Alembic `0004_rag_ocr_audio`), `GeminiProvider` + `FakeProvider` `embed`/`ocr_image`/`transcribe`/multimodal `images`, PDF/DOCX/TXT/CSV/image extraction with Vision OCR fallback, injection-isolation wrapper, topic classification intro (`Sports`, `Science`, etc.), `.txt`/`.pdf` extracted-text export (`GET /v1/attachments/{id}/export`), `POST /v1/audio/transcribe`, and `attachment_ids` + `citation` SSE events in chat (`tests/test_rag_ocr_audio.py`).

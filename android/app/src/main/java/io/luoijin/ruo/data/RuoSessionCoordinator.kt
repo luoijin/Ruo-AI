@@ -1,6 +1,7 @@
 package io.luoijin.ruo.data
 
 import android.content.Context
+import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.luoijin.ruo.BuildConfig
 import io.luoijin.ruo.core.rustbridge.CoreFailureCode
@@ -13,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -22,6 +24,7 @@ class RuoSessionCoordinator @Inject constructor(
     private val sessionPreferences: SessionPreferences,
     private val authApiClient: AuthApiClient,
     private val mediaApiClient: MediaApiClient,
+    private val attachmentCache: LocalAttachmentCache,
 ) {
     private val clientMutex = Mutex()
     private val refreshMutex = Mutex()
@@ -173,6 +176,35 @@ class RuoSessionCoordinator @Inject constructor(
 
     suspend fun readFile(uri: android.net.Uri): PreparedMedia =
         mediaApiClient.readFileBytes(context, uri)
+
+    suspend fun cacheAttachment(
+        filename: String,
+        mimeType: String,
+        bytes: ByteArray,
+    ): AttachmentCacheStoreResult = attachmentCache.storePending(filename, mimeType, bytes)
+
+    suspend fun setCachedAttachmentId(cacheId: String, attachmentId: String): Boolean =
+        attachmentCache.setAttachmentId(cacheId, attachmentId)
+
+    suspend fun linkCachedAttachments(
+        cacheIds: List<String>,
+        conversationId: String,
+        messageClientMsgId: String,
+    ) = attachmentCache.linkToMessage(cacheIds, conversationId, messageClientMsgId)
+
+    suspend fun cachedAttachmentsForConversation(conversationId: String): List<CachedAttachment> =
+        attachmentCache.listForConversation(conversationId)
+
+    suspend fun readCachedAttachment(cacheId: String): ByteArray? = attachmentCache.readBytes(cacheId)
+
+    suspend fun removeCachedAttachment(cacheId: String): AttachmentCacheRemoval =
+        attachmentCache.deleteAttachment(cacheId)
+
+    suspend fun removeCachedConversationAttachments(conversationId: String): AttachmentCacheRemoval =
+        attachmentCache.deleteConversation(conversationId)
+
+    suspend fun removeUnlinkedCachedAttachments(): AttachmentCacheRemoval =
+        attachmentCache.deleteUnlinked()
 
     suspend fun uploadAttachment(
         filename: String,
@@ -343,6 +375,12 @@ class RuoSessionCoordinator @Inject constructor(
     }
 
     suspend fun signOut() {
+        val attachmentsCleared = try {
+            attachmentCache.clearAll()
+        } catch (error: IOException) {
+            Log.w("RuoSession", "Attachment cache cleanup failed during sign-out", error)
+            false
+        }
         clientMutex.withLock {
             val active = client
             client = null
@@ -357,5 +395,8 @@ class RuoSessionCoordinator @Inject constructor(
             }
         }
         sessionPreferences.clearSession()
+        if (!attachmentsCleared) {
+            Log.e("RuoSession", "Attachment cache remains encrypted after sign-out cleanup failure")
+        }
     }
 }
