@@ -1,6 +1,6 @@
 ﻿# Android Status
 
-**Current Gate:** Gate 4A (app shell/signing setup). Gate 4 screens NOT approved.
+**Current Gate:** Gate 4A (app shell/signing setup). Gate 4 screens remain unapproved except for the owner-approved scope of PR #37.
 
 **Owner approvals (dated):**
 - ADR-0001 (Android only, minSdk 26) accepted
@@ -12,7 +12,11 @@
 - Gate 3B on-device tests passed but the report was lost: recorded as "owner-reported, evidence pending"
 - Gradle wrapper first-use download (exact 9.5.0, sha256-verified) + Maven/Google deps approved (Round 6)
 
-**Open PRs:** #18 (forward-compat CoreError mapping; opened Round 6) — pending review/CI
+**Open PRs:** #37 (`agent/android/chat-sequence-ui`) — chat history ordering and chat/settings UI polish; local validation completed; current-head PR CI and independent review pending after the status update.
+
+**Owner approval (2026-12-08):** Owner approved PR #37 only for merge after exact-head review and CI pass. This is not Gate 4A approval.
+
+**Verified for PR #37:** Gradle 9.5.0 Android build, unit tests, lint, instrumentation APK assembly, and rustbridge unit tests passed locally; focused chat-ordering regression test passed (1 test, 0 failures); final debug APK installed and launched on physical RKY-LX2. No visual acceptance walkthrough performed.
 
 **Blockers:** Gate 3B device evidence lost (re-run instrumentation tests from PR #5 artifacts). Gate 4 screens blocked until Gate 4A setup recorded by Lead.
 
