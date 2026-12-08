@@ -12,7 +12,7 @@
 - Gate 3B on-device tests passed but the report was lost: recorded as "owner-reported, evidence pending"
 - Gradle wrapper first-use download (exact 9.5.0, sha256-verified) + Maven/Google deps approved (Round 6)
 
-**Open PRs:** [PR #39](https://github.com/luoijin/Ruo-AI/pull/39) (`agent/android/chat-media-viewer`); CI, exact-head review, and Lead checklist pending.
+**Open PRs:** [PR #39](https://github.com/luoijin/Ruo-AI/pull/39) (`agent/android/chat-media-viewer`); CI and Lead checklist pending. Owner waived the independent-reviewer requirement for PR #39 only.
 
 **Owner approval (2026-12-08):** Owner approved PR #37 only for merge after exact-head review and CI pass. This is not Gate 4A approval.
 
