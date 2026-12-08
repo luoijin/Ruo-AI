@@ -12,13 +12,13 @@
 - Gate 3B on-device tests passed but the report was lost: recorded as "owner-reported, evidence pending"
 - Gradle wrapper first-use download (exact 9.5.0, sha256-verified) + Maven/Google deps approved (Round 6)
 
-**Open PRs:** #37 (`agent/android/chat-sequence-ui`) — chat history ordering and chat/settings UI polish; local validation completed; current-head PR CI and independent review pending after the status update.
+**Open PRs:** None after PR #37 merged.
 
 **Owner approval (2026-12-08):** Owner approved PR #37 only for merge after exact-head review and CI pass. This is not Gate 4A approval.
 
-**Verified for PR #37:** Gradle 9.5.0 Android build, unit tests, lint, instrumentation APK assembly, and rustbridge unit tests passed locally; focused chat-ordering regression test passed (1 test, 0 failures); final debug APK installed and launched on physical RKY-LX2. No visual acceptance walkthrough performed.
+**Verified for PR #37:** Squash-merged at `c8ca319bba6e0fc97c36c6a19f51ef72a4cad733` from head `395f3d3420a20514caaf9284cfb0f1168b85c137`; CI run `48098347347` passed 4/4. Gradle 9.5.0 Android build, unit tests, lint, instrumentation APK assembly, and rustbridge unit tests passed locally; focused chat-ordering regression test passed (1 test, 0 failures); final debug APK installed and launched on physical RKY-LX2. No visual acceptance walkthrough performed.
 
-**Blockers:** Gate 3B device evidence lost (re-run instrumentation tests from PR #5 artifacts). Gate 4 screens blocked until Gate 4A setup recorded by Lead.
+**Blockers:** Gate 3B device evidence lost (re-run instrumentation tests from PR #5 artifacts). Gate 4 screens remain blocked until Gate 4A setup is recorded by Lead, except the owner-approved scope of PR #37.
 
 **Requests to others:** Lead: decide CI workflow edit in PR #18 (adds `:core:rustbridge:testDebugUnitTest` step; Lead-owned path).
 
