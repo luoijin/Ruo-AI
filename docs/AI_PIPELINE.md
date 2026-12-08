@@ -27,11 +27,11 @@ Sketch only. Include a `FakeProvider` for tests. Model names are configuration, 
 Kotlin resizes (long edge about 2048 px) and strips location metadata → Rust uploads → backend sends images **directly** to the vision model (no OCR first: handwriting and math layout are lost in plain OCR). Max 4 images per message. Blurry-photo warning before upload.
 
 ## File extraction pipeline [v1]
-1. Upload, verify type by header (not extension), enforce caps (files up to 15 MB; PDFs up to 50 pages; smaller caps for DOCX and text; tune after testing).
+1. Upload, verify type by header (not extension), enforce caps (files up to 15 MiB and 250 MB cumulative per account; PDFs up to 50 pages; smaller caps for DOCX and text; tune after testing).
 2. Queue a job. Worker extracts text and tables (PyMuPDF, pdfplumber, python-docx; CSV and TXT directly).
 3. Vision OCR only for scanned pages; empty OCR → retry or direct-vision fallback.
 4. Store extracted Markdown with page markers; cache it so follow-ups never re-parse.
-5. Long documents: chunk and embed. Purge raw chunks. Notify the client.
+5. Long documents: chunk and embed. Retain original chunks under the account quota; delete originals with the attachment, conversation, or account ([ADR-0012](decisions/ADR-0012-account-backed-attachment-retention.md)). Notify the client.
 Failure messages: password-protected, corrupt, unsupported type, zip-bomb rejection for DOCX.
 
 ## Short vs long documents [v1]

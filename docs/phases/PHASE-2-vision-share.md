@@ -13,7 +13,7 @@ Let users bring images and shared content into chat. Effort: medium.
 Features 2 (camera and gallery, multi-image), 8 (share to Ruo), 9 (scanner cleanup), 11 (quick chips, image side).
 
 ## Ordered tasks
-1. Attachment tables and `/attachments` init/chunk endpoints (chunks temporarily in Postgres, purge within 24 h). [v1]
+1. Attachment tables and `/attachments` init/chunk endpoints (originals are retained in PostgreSQL under the cap and deletion rules in [ADR-0012](../decisions/ADR-0012-account-backed-attachment-retention.md)). [v1]
 2. Rust resumable uploader and hashing, with `UploadProgress`. [v1]
 3. CameraX capture; image prep off the main thread: resize long edge about 2048 px, strip location metadata. [v1]
 4. ML Kit Document Scanner integration. [v1]

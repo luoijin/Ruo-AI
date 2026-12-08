@@ -19,7 +19,7 @@ All endpoints live under `/v1` [v1]. Numeric defaults are starting points to tun
 Access token about 15 min; refresh token about 30 days, rotating, stored hashed.
 
 ## Profile [v1]
-GET `/me` (profile: `id`, `email`, `ui_lang`, `preferred_ai_lang`) · PATCH `/me` (update `ui_lang`, `preferred_ai_lang`) · POST `/me/export` (async data export) · DELETE `/me` (full cascade deletion).
+GET `/me` (profile: `id`, `email`, `ui_lang`, `preferred_ai_lang`) · PATCH `/me` (update `ui_lang`, `preferred_ai_lang`) · POST `/me/export` (async data export) · DELETE `/me` (authenticated in-app account deletion; hard-deletes the user and cascades to account data, including attachments and original chunks; returns `{"status":"ok"}`).
 
 ## Conversations [v1]
 POST `/conversations` requires a client-generated UUID `conversation_id`; when omitted, `title` defaults to `"Bagong Pag-uusap"`, `active_language` to `"en"`, and `study_mode_default` to `false`. Supported language codes are `"auto"`, `"en"`, `"tl-PH"`, `"taglish"`, `"ceb"`, and `"ceb-en"`. Setting `active_language` to a non-`"auto"` code on create or `PATCH /conversations/{id}` locks the conversation's reply language (`language_locked = true`); setting `"auto"` unlocks per-turn detection. Repeating the same ID for the same owner returns the existing row without changing it; an ID owned by another user returns `409 CONVERSATION_ID_CONFLICT`.
@@ -42,7 +42,9 @@ POST `/conversations/{id}/messages` starts an SSE stream. Body fields:
 | study_mode | boolean (default `false`) |
 
 ## Attachments [v1]
-POST `/attachments/init` · PUT `/attachments/{id}/chunk` (about 2 MB chunks; triggers extraction, Vision OCR, topic categorization, and `pgvector` + `tsvector` chunk indexing when complete) · GET `/attachments/{id}` (metadata & category) · GET `/attachments/{id}/events` (SSE: `uploading`, `parsing`, `indexing`, `ready`, `failed`) · GET `/attachments/{id}/export?format=txt|pdf` (download extracted text as `.txt` or `.pdf`) · DELETE `/attachments/{id}`.
+POST `/attachments/init` (reserves bytes against a 250,000,000-byte per-account cumulative cap; enforces the existing 15 MiB/file limit; the documented 5 uploads/day target is not currently enforced by this router) · PUT `/attachments/{id}/chunk` (about 2 MB chunks; triggers extraction, Vision OCR, topic categorization, and `pgvector` + `tsvector` chunk indexing when complete) · GET `/attachments/{id}` (metadata & category) · GET `/attachments/{id}/events` (SSE: `uploading`, `parsing`, `indexing`, `ready`, `failed`) · GET `/attachments/{id}/original` (authenticated original bytes; only the owning account) · GET `/attachments/{id}/export?format=txt|pdf` (download extracted text as `.txt` or `.pdf`) · DELETE `/attachments/{id}`. Successful original uploads remain in PostgreSQL until their conversation/attachment or account is deleted; processing failures discard their raw chunks.
+
+GET `/conversations/{id}/attachments` returns the owning user's message-linked attachments (`attachment_id`, `client_msg_id`, filename, MIME type, size and original availability). Attachments are linked to a user message when its send request is accepted.
 
 ## Audio [v1]
 POST `/audio/transcribe` (multipart audio file + optional `language_hint`) returns `transcript`, `detected_language`, `confidence`.

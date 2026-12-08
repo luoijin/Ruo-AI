@@ -31,10 +31,10 @@ This is engineering guidance, not legal advice.
 The free Gemini API tier uses submitted content to improve Google's products; the paid tier does not. The privacy policy and an in-app notice must say so plainly, before the user sends content. Moving to a paid tier later removes this. Free-tier eligibility of specific models is **UNVERIFIED**.
 
 ## Retention [v1]
-Server-side raw uploads: purged after processing or within 24 hours. Encrypted originals on the device: retained until the conversation is deleted or the user signs out, subject to a 250 MB cache cap; new uploads are blocked when the cap is full until space is freed. The cache is not backed up. Persisting server-side: extracted text and embeddings, messages, until the user deletes them or their account. Audio: not retained after transcription (confirm in implementation).
+Server-side attachment originals: retained in PostgreSQL until the conversation/attachment or account is deleted, with a cumulative 250,000,000-byte limit per account and a 15 MiB per-file limit. The documented target of 5 uploads/day is not enforced by the current attachment router. Successful originals remain available across sign-out; failed processing discards the raw chunks. In-progress reservations expire after 24 hours and are reclaimed when that account starts another upload. Encrypted device copies remain in the no-backup cache until conversation deletion or sign-out, subject to a separate 250,000,000-byte device cap. Account deletion cascades over account data in the active database; backup retention is not finalized. Audio: not retained after transcription (confirm in implementation).
 
 ## Deletion and export [v1]
-Account deletion in the app and via a public web URL (Google Play requirement), full cascade. Data export is asynchronous (`POST /me/export`). Both tested in Phase 5.
+In-app account deletion performs a full cascade in the active database. A public web deletion URL remains required before public release (Google Play requirement). Data export is asynchronous (`POST /me/export`). Backup retention details remain unresolved.
 
 ## Minors and consent (OPEN)
 Students are the target. Minimum age and consent approach are undecided: see [OPEN_QUESTIONS](OPEN_QUESTIONS.md) Q3. Check the Philippine Data Privacy Act and Google Play policies on apps used by minors before filling the Data Safety form. Decide before Phase 5. Note: a Play developer account holder must be 18 or older.

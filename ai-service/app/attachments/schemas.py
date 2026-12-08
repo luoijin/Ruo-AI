@@ -24,6 +24,15 @@ class AttachmentResponse(BaseModel):
     updated_at: datetime
 
 
+class ConversationAttachmentResponse(BaseModel):
+    attachment_id: str
+    client_msg_id: str
+    filename: str
+    mime_type: str
+    size_bytes: int
+    original_available: bool
+
+
 class ChunkUploadResponse(BaseModel):
     attachment_id: str
     chunk_index: int

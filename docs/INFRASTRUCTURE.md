@@ -28,7 +28,7 @@ Services: `backend` (FastAPI) and `db` (Postgres with pgvector). File: `infra/do
 | prod | Same host class | Public Play release; invite gate stays enforced |
 
 ## Uploads on ephemeral disks [v1]
-Chunk data and state live temporarily in Postgres (free hosts restart and wipe disk). Purge raw files after processing or within 24 hours. If too heavy, fall back to a single retryable upload under the size cap.
+Original chunk data and state live in Postgres. Retain successful originals until conversation/attachment or account deletion, subject to the 250 MB per-account cap in [ADR-0012](decisions/ADR-0012-account-backed-attachment-retention.md); expire abandoned upload reservations after 24 hours when that account starts another upload. Free-host persistence and database-backup retention are not finalized.
 
 ## CI/CD [v1]
 GitHub Actions free tier: Rust tests, backend tests (pytest with Postgres service), Android build. Workflows live in repo-root `.github/workflows/`. Deployment is manual or script-based in v1.
@@ -43,7 +43,7 @@ Structured logs with `request_id` (never log message content or tokens); health 
 Free-tier backup guarantees are UNVERIFIED. Run a scheduled `pg_dump` to a location you control, and test a restore once before the closed test.
 
 ## Cost-control mechanisms [v1]
-Per-user quotas · invite-only access · provider-wide daily budget alarm · lighter-model fallback · file-size caps · raw file purge · storage hygiene ([DATA_MODEL](DATA_MODEL.md)).
+Per-user quotas · invite-only access · provider-wide daily budget alarm · lighter-model fallback · file-size caps · bounded account attachment storage and deletion cascades ([DATA_MODEL](DATA_MODEL.md)).
 
 ## Deferred [v2 / when outgrown]
 Redis and object storage: add only when one instance or storage limits are outgrown, via a new ADR.

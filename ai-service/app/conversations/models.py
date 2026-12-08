@@ -60,3 +60,18 @@ class Message(Base):
     conversation: Mapped["Conversation"] = relationship("Conversation", back_populates="messages")
 
     __table_args__ = (Index("idx_msg_conv_created", "conversation_id", "created_at", "id"),)
+
+
+class MessageAttachment(Base):
+    __tablename__ = "message_attachments"
+
+    attachment_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("attachments.id", ondelete="CASCADE"), primary_key=True
+    )
+    client_msg_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("messages.client_msg_id", ondelete="CASCADE"), primary_key=True
+    )
+    conversation_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("conversations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)

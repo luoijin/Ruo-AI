@@ -5,11 +5,12 @@ from datetime import UTC, datetime
 
 import jwt
 from fastapi import Request
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, delete, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.attachments.service import build_attachment_context_and_citations
+from app.attachments.models import Attachment
+from app.attachments.service import build_attachment_context_and_citations, link_attachments_to_message
 from app.conversations.schemas import (
     ConversationCreate,
     ConversationResponse,
@@ -19,7 +20,7 @@ from app.conversations.schemas import (
 )
 from app.core.config import settings
 from app.core.errors import AppException
-from app.models.all_models import Conversation, Message, User
+from app.models.all_models import Conversation, Message, MessageAttachment, User
 from app.nlp import (
     build_system_instruction,
     determine_study_step,
@@ -224,6 +225,22 @@ async def delete_conversation(session: AsyncSession, user_id: str, conversation_
 
     conv.deleted_at = datetime.now(UTC).replace(tzinfo=None)
     conv.updated_at = conv.deleted_at
+    attachment_ids = set(
+        (
+            await session.execute(
+                select(MessageAttachment.attachment_id).where(MessageAttachment.conversation_id == conversation_id)
+            )
+        ).scalars()
+    )
+    await session.execute(delete(MessageAttachment).where(MessageAttachment.conversation_id == conversation_id))
+    for attachment_id in attachment_ids:
+        still_linked = await session.scalar(
+            select(MessageAttachment.attachment_id).where(MessageAttachment.attachment_id == attachment_id).limit(1)
+        )
+        if still_linked is None:
+            attachment = await session.get(Attachment, attachment_id)
+            if attachment is not None:
+                await session.delete(attachment)
     await session.commit()
 
 
@@ -351,6 +368,13 @@ async def stream_chat_messages(
             try:
                 await session.flush()
                 assistant_msg.parent_message_id = user_msg.id
+                await link_attachments_to_message(
+                    session,
+                    user_id=user_id,
+                    conversation_id=conversation_id,
+                    client_msg_id=req.client_msg_id,
+                    attachment_ids=req.attachment_ids,
+                )
                 await session.commit()
             except IntegrityError:
                 await session.rollback()
@@ -440,6 +464,13 @@ async def stream_chat_messages(
         try:
             await session.flush()
             assistant_msg.parent_message_id = user_msg.id
+            await link_attachments_to_message(
+                session,
+                user_id=user_id,
+                conversation_id=conversation_id,
+                client_msg_id=req.client_msg_id,
+                attachment_ids=req.attachment_ids,
+            )
             await session.commit()
         except IntegrityError:
             await session.rollback()

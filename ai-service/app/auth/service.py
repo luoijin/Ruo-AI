@@ -336,3 +336,11 @@ async def update_user_profile(session: AsyncSession, user_id: str, req: MeUpdate
         ui_lang=user.ui_lang,
         preferred_ai_lang=user.preferred_ai_lang,
     )
+
+
+async def delete_user_account(session: AsyncSession, user_id: str) -> None:
+    user = await session.get(User, user_id)
+    if user is None:
+        raise AppException(404, "USER_NOT_FOUND", "Not Found", "User not found.")
+    await session.delete(user)
+    await session.commit()

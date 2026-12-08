@@ -12,6 +12,7 @@ from app.auth.schemas import (
     UserResponse,
 )
 from app.auth.service import (
+    delete_user_account,
     get_user_profile,
     request_email_otp,
     rotate_refresh_token,
@@ -36,6 +37,13 @@ async def get_me(request: Request, session: AsyncSession = Depends(get_db_sessio
 async def patch_me(request: Request, req: MeUpdateRequest, session: AsyncSession = Depends(get_db_session)):
     user_id = await get_current_user_id(request)
     return await update_user_profile(session, user_id, req)
+
+
+@me_router.delete("")
+async def delete_me(request: Request, session: AsyncSession = Depends(get_db_session)):
+    user_id = await get_current_user_id(request)
+    await delete_user_account(session, user_id)
+    return {"status": "ok"}
 
 
 @router.post("/google", response_model=AuthResponse)

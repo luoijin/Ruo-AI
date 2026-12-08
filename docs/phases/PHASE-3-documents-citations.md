@@ -31,7 +31,7 @@ Phase 2; embedding model and dimension verified; Play account registered.
 - Ask about a 50-page PDF and tap a citation to open the right page.
 - Follow-ups do not re-parse the file.
 - Hostile-instruction documents do not change model behavior.
-- Raw files purged within the retention limit.
+- Original files retained under the account quota and deleted with their attachment, conversation, or account ([ADR-0012](../decisions/ADR-0012-account-backed-attachment-retention.md)).
 
 ## Test requirements
 Backend tests with real PDF/DOCX fixtures; type-spoofing and zip-bomb rejection; injection delimiter escaping; retrieval tests; load test for concurrent SSE plus parsing.
