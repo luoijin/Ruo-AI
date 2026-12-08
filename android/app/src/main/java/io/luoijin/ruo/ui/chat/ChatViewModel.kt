@@ -1,5 +1,6 @@
 package io.luoijin.ruo.ui.chat
 
+import android.net.Uri
 import android.util.Log
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
@@ -14,6 +15,8 @@ import io.luoijin.ruo.core.rustbridge.MessageRole
 import io.luoijin.ruo.core.rustbridge.OutboundRequest
 import io.luoijin.ruo.core.rustbridge.SafeCoreError
 import io.luoijin.ruo.core.rustbridge.StreamEvent
+import io.luoijin.ruo.data.MediaFailureCode
+import io.luoijin.ruo.data.MediaResult
 import io.luoijin.ruo.data.RuoSessionCoordinator
 import io.luoijin.ruo.data.SessionPreferences
 import kotlinx.coroutines.Job
@@ -27,6 +30,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.io.File
 import java.util.UUID
 
 data class ChatMessageUi(
@@ -42,18 +46,40 @@ data class ChatMessageUi(
     @StringRes val errorRes: Int? = null,
     val errorRetryAfterSec: Long? = null,
     val canRetry: Boolean = false,
+    val attachments: List<ChatAttachmentUi> = emptyList(),
+)
+
+data class ChatAttachmentUi(
+    val name: String,
+    val attachmentId: String,
+)
+
+enum class AttachmentUploadStatus {
+    UPLOADING,
+    READY,
+    FAILED,
+}
+
+data class PendingAttachmentUi(
+    val localId: String,
+    val filename: String,
+    val attachmentId: String? = null,
+    val status: AttachmentUploadStatus = AttachmentUploadStatus.UPLOADING,
 )
 
 data class ChatUiState(
     val conversationId: String? = null,
     val conversationTitle: String? = null,
     val composerText: String = "",
+    val pendingAttachments: List<PendingAttachmentUi> = emptyList(),
+    val isRecordingAudio: Boolean = false,
+    val isTranscribingAudio: Boolean = false,
     val messages: List<ChatMessageUi> = emptyList(),
     val conversations: List<ConversationSummary> = emptyList(),
-    val drawerSearchQuery: String = "",
     val isStreaming: Boolean = false,
     val isOffline: Boolean = false,
     val showPrivacyNoticeSheet: Boolean = false,
+    val privacyNoticeAccepted: Boolean = false,
     val isEditingMessage: Boolean = false,
     val editingParentMessageId: String? = null,
     val studyModeEnabled: Boolean = false,
@@ -63,7 +89,12 @@ data class ChatUiState(
 sealed interface ChatIntent {
     data class OpenConversation(val conversationId: String?) : ChatIntent
     data class ComposerTextChanged(val text: String) : ChatIntent
-    data class DrawerSearchChanged(val query: String) : ChatIntent
+    data class AttachMedia(val uri: Uri, val isImage: Boolean) : ChatIntent
+    data class RemoveAttachment(val localId: String) : ChatIntent
+    data class SetRecordingAudio(val recording: Boolean) : ChatIntent
+    data class TranscribeAudio(val audioFile: File, val mimeType: String = "audio/mp4") : ChatIntent
+    data class ShowErrorMessage(@StringRes val messageRes: Int) : ChatIntent
+    data class ExportAttachment(val attachmentId: String, val format: String) : ChatIntent
     data object SendMessage : ChatIntent
     data object StopStreaming : ChatIntent
     data object NewChat : ChatIntent
@@ -76,6 +107,7 @@ sealed interface ChatIntent {
     data class RegenerateReply(val assistantClientMsgId: String) : ChatIntent
     data class StartEditMessage(val message: ChatMessageUi) : ChatIntent
     data object CancelEditMessage : ChatIntent
+    data object RequestPrivacyNotice : ChatIntent
     data object AcceptPrivacyNotice : ChatIntent
     data object DismissPrivacyNotice : ChatIntent
 }
@@ -84,6 +116,7 @@ sealed interface ChatEffect {
     data object ScrollToBottom : ChatEffect
     data object SignedOut : ChatEffect
     data class ShowMessage(@StringRes val messageRes: Int) : ChatEffect
+    data class ShareExport(val filename: String, val mimeType: String, val bytes: ByteArray) : ChatEffect
 }
 
 class ChatViewModel(
@@ -93,6 +126,7 @@ class ChatViewModel(
     private val _uiState = MutableStateFlow(
         ChatUiState(
             studyModeEnabled = sessionPreferences.studyModeDefault.value,
+            privacyNoticeAccepted = sessionPreferences.privacyNoticeAccepted.value,
             userEmail = sessionPreferences.userEmail.value,
         ),
     )
@@ -140,7 +174,14 @@ class ChatViewModel(
                 _uiState.update { it.copy(composerText = intent.text) }
                 scheduleDraftSave(intent.text)
             }
-            is ChatIntent.DrawerSearchChanged -> _uiState.update { it.copy(drawerSearchQuery = intent.query) }
+            is ChatIntent.AttachMedia -> attachMedia(intent.uri, intent.isImage)
+            is ChatIntent.RemoveAttachment -> removeAttachment(intent.localId)
+            is ChatIntent.SetRecordingAudio -> _uiState.update { it.copy(isRecordingAudio = intent.recording) }
+            is ChatIntent.TranscribeAudio -> transcribeAudio(intent.audioFile, intent.mimeType)
+            is ChatIntent.ShowErrorMessage -> viewModelScope.launch {
+                _effects.emit(ChatEffect.ShowMessage(intent.messageRes))
+            }
+            is ChatIntent.ExportAttachment -> exportAttachment(intent.attachmentId, intent.format)
             ChatIntent.SendMessage -> sendCurrentMessage()
             ChatIntent.StopStreaming -> stopStreaming()
             ChatIntent.NewChat -> startNewChat()
@@ -165,10 +206,13 @@ class ChatViewModel(
                     editingParentMessageId = null,
                 )
             }
+            ChatIntent.RequestPrivacyNotice -> requestPrivacyNotice()
             ChatIntent.AcceptPrivacyNotice -> {
                 sessionPreferences.acceptPrivacyNotice()
-                _uiState.update { it.copy(showPrivacyNoticeSheet = false) }
-                if (_uiState.value.composerText.isNotBlank()) {
+                _uiState.update { it.copy(showPrivacyNoticeSheet = false, privacyNoticeAccepted = true) }
+                if (_uiState.value.composerText.isNotBlank() ||
+                    _uiState.value.pendingAttachments.any { it.status == AttachmentUploadStatus.READY }
+                ) {
                     sendCurrentMessage()
                 }
             }
@@ -177,6 +221,7 @@ class ChatViewModel(
     }
 
     private fun startNewChat() {
+        discardPendingAttachments()
         stopStreaming()
         _uiState.update {
             it.copy(
@@ -184,11 +229,229 @@ class ChatViewModel(
                 conversationTitle = null,
                 messages = emptyList(),
                 composerText = "",
+                pendingAttachments = emptyList(),
+                isRecordingAudio = false,
+                isTranscribingAudio = false,
                 isStreaming = false,
                 isEditingMessage = false,
                 editingParentMessageId = null,
                 studyModeEnabled = sessionPreferences.studyModeDefault.value,
             )
+        }
+    }
+
+    private fun attachMedia(uri: Uri, isImage: Boolean) {
+        if (!sessionPreferences.privacyNoticeAccepted.value) {
+            requestPrivacyNotice()
+            return
+        }
+        val localId = UUID.randomUUID().toString()
+        val placeholder = PendingAttachmentUi(
+            localId = localId,
+            filename = "…",
+            status = AttachmentUploadStatus.UPLOADING,
+        )
+        _uiState.update { state ->
+            state.copy(pendingAttachments = state.pendingAttachments + placeholder)
+        }
+        viewModelScope.launch {
+            val prepared = try {
+                if (isImage) {
+                    sessionCoordinator.prepareImage(uri)
+                } else {
+                    sessionCoordinator.readFile(uri)
+                }
+            } catch (e: IllegalArgumentException) {
+                Log.w("RuoChat", "Attachment rejected: ${e.message}", e)
+                _uiState.update { state ->
+                    state.copy(pendingAttachments = state.pendingAttachments.filterNot { it.localId == localId })
+                }
+                _effects.emit(ChatEffect.ShowMessage(R.string.attachment_too_large))
+                return@launch
+            } catch (e: Exception) {
+                Log.w("RuoChat", "Attachment prepare/upload failed", e)
+                _uiState.update { state ->
+                    state.copy(pendingAttachments = state.pendingAttachments.filterNot { it.localId == localId })
+                }
+                _effects.emit(ChatEffect.ShowMessage(R.string.attachment_status_failed))
+                return@launch
+            }
+
+            if (_uiState.value.pendingAttachments.none { it.localId == localId }) {
+                return@launch
+            }
+
+            _uiState.update { state ->
+                state.copy(
+                    pendingAttachments = state.pendingAttachments.map { item ->
+                        if (item.localId == localId) item.copy(filename = prepared.filename) else item
+                    },
+                )
+            }
+
+            when (val result = sessionCoordinator.uploadAttachment(prepared.filename, prepared.mimeType, prepared.bytes)) {
+                is MediaResult.Success -> {
+                    if (_uiState.value.pendingAttachments.none { it.localId == localId }) {
+                        deleteRemoteAttachment(result.value.id)
+                    } else {
+                        _uiState.update { state ->
+                            state.copy(
+                                pendingAttachments = state.pendingAttachments.map { item ->
+                                    if (item.localId == localId) {
+                                        item.copy(
+                                            attachmentId = result.value.id,
+                                            status = AttachmentUploadStatus.READY,
+                                        )
+                                    } else {
+                                        item
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+                is MediaResult.Error -> {
+                    Log.w("RuoChat", "Attachment upload error: ${result.failure.code}")
+                    val orphanedAttachmentId = result.failure.attachmentIdToDelete
+                    if (orphanedAttachmentId != null && !deleteRemoteAttachment(orphanedAttachmentId)) {
+                        _uiState.update { state ->
+                            state.copy(
+                                pendingAttachments = state.pendingAttachments.map { item ->
+                                    if (item.localId == localId) {
+                                        item.copy(
+                                            attachmentId = orphanedAttachmentId,
+                                            status = AttachmentUploadStatus.FAILED,
+                                        )
+                                    } else {
+                                        item
+                                    }
+                                },
+                            )
+                        }
+                        return@launch
+                    }
+                    if (result.failure.code == MediaFailureCode.UNAUTHENTICATED) {
+                        sessionCoordinator.signOut()
+                        _effects.emit(ChatEffect.SignedOut)
+                        return@launch
+                    }
+                    _uiState.update { state ->
+                        state.copy(
+                            pendingAttachments = state.pendingAttachments.map { item ->
+                                if (item.localId == localId) item.copy(status = AttachmentUploadStatus.FAILED) else item
+                            },
+                        )
+                    }
+                    val errRes = if (result.failure.code == MediaFailureCode.PAYLOAD_TOO_LARGE) {
+                        R.string.attachment_too_large
+                    } else {
+                        R.string.attachment_status_failed
+                    }
+                    _effects.emit(ChatEffect.ShowMessage(errRes))
+                }
+            }
+        }
+    }
+
+    private fun removeAttachment(localId: String) {
+        val attachment = _uiState.value.pendingAttachments.firstOrNull { it.localId == localId } ?: return
+        _uiState.update { state ->
+            state.copy(pendingAttachments = state.pendingAttachments.filterNot { it.localId == localId })
+        }
+        attachment.attachmentId?.let { attachmentId ->
+            viewModelScope.launch { deleteRemoteAttachment(attachmentId) }
+        }
+    }
+
+    private fun discardPendingAttachments() {
+        val attachmentIds = _uiState.value.pendingAttachments.mapNotNull { it.attachmentId }
+        _uiState.update { it.copy(pendingAttachments = emptyList()) }
+        attachmentIds.forEach { attachmentId ->
+            viewModelScope.launch { deleteRemoteAttachment(attachmentId) }
+        }
+    }
+
+    private suspend fun deleteRemoteAttachment(attachmentId: String): Boolean {
+        when (val result = sessionCoordinator.deleteAttachment(attachmentId)) {
+            is MediaResult.Success -> return true
+            is MediaResult.Error -> {
+                Log.w("RuoChat", "Attachment delete error: ${result.failure.code}")
+                if (result.failure.code == MediaFailureCode.UNAUTHENTICATED) {
+                    sessionCoordinator.signOut()
+                    _effects.emit(ChatEffect.SignedOut)
+                } else {
+                    _effects.emit(ChatEffect.ShowMessage(R.string.attachment_status_failed))
+                }
+            }
+        }
+        return false
+    }
+
+    private fun requestPrivacyNotice() {
+        _uiState.update { it.copy(showPrivacyNoticeSheet = true) }
+    }
+
+    private fun transcribeAudio(audioFile: File, mimeType: String) {
+        if (!sessionPreferences.privacyNoticeAccepted.value) {
+            requestPrivacyNotice()
+            if (audioFile.exists() && !audioFile.delete()) {
+                Log.w("RuoChat", "Could not delete audio recorded before privacy notice acceptance")
+            }
+            return
+        }
+        _uiState.update { it.copy(isRecordingAudio = false, isTranscribingAudio = true) }
+        viewModelScope.launch {
+            try {
+                when (val result = sessionCoordinator.transcribeAudio(audioFile = audioFile, mimeType = mimeType)) {
+                    is MediaResult.Success -> {
+                        val transcript = result.value.transcript.trim()
+                        if (transcript.isNotEmpty()) {
+                            _uiState.update { state ->
+                                val combined = if (state.composerText.isBlank()) {
+                                    transcript
+                                } else {
+                                    state.composerText.trimEnd() + " " + transcript
+                                }
+                                state.copy(composerText = combined)
+                            }
+                            scheduleDraftSave(_uiState.value.composerText)
+                        }
+                    }
+                    is MediaResult.Error -> {
+                        if (result.failure.code == MediaFailureCode.UNAUTHENTICATED) {
+                            sessionCoordinator.signOut()
+                            _effects.emit(ChatEffect.SignedOut)
+                        } else {
+                            _effects.emit(ChatEffect.ShowMessage(R.string.transcribe_failed))
+                        }
+                    }
+                }
+            } finally {
+                _uiState.update { it.copy(isTranscribingAudio = false) }
+                runCatching { audioFile.delete() }
+            }
+        }
+    }
+
+    private fun exportAttachment(attachmentId: String, format: String) {
+        viewModelScope.launch {
+            when (val result = sessionCoordinator.exportAttachment(attachmentId, format)) {
+                is MediaResult.Success -> _effects.emit(
+                    ChatEffect.ShareExport(
+                        filename = result.value.filename,
+                        mimeType = result.value.mimeType,
+                        bytes = result.value.bytes,
+                    ),
+                )
+                is MediaResult.Error -> {
+                    if (result.failure.code == MediaFailureCode.UNAUTHENTICATED) {
+                        sessionCoordinator.signOut()
+                        _effects.emit(ChatEffect.SignedOut)
+                    } else {
+                        _effects.emit(ChatEffect.ShowMessage(R.string.export_failed))
+                    }
+                }
+            }
         }
     }
 
@@ -200,10 +463,11 @@ class ChatViewModel(
         if (conversationId == _uiState.value.conversationId && _uiState.value.messages.isNotEmpty()) {
             return
         }
+        discardPendingAttachments()
         stopStreaming()
         viewModelScope.launch {
             val client = runCatching { sessionCoordinator.getClient() }.getOrNull() ?: return@launch
-            val conversations = runCatching { client.listConversations(limit = 50u) }.getOrDefault(emptyList())
+            val conversations = runCatching { client.listAllConversations() }.getOrDefault(emptyList())
             val selected = conversations.firstOrNull { it.id == conversationId }
             val messages = runCatching { client.listMessages(conversationId, limit = 100u) }
                 .getOrDefault(emptyList())
@@ -306,19 +570,31 @@ class ChatViewModel(
     }
 
     private fun sendCurrentMessage() {
-        val text = _uiState.value.composerText.trim()
-        if (text.isEmpty() || _uiState.value.isStreaming) return
+        val state = _uiState.value
+        val text = state.composerText.trim()
+        val hasUploading = state.pendingAttachments.any { it.status == AttachmentUploadStatus.UPLOADING }
+        val readyAttachments = state.pendingAttachments
+            .filter { it.status == AttachmentUploadStatus.READY && !it.attachmentId.isNullOrBlank() }
+        val readyAttachmentIds = readyAttachments.mapNotNull { it.attachmentId }
+        if ((text.isEmpty() && readyAttachmentIds.isEmpty()) || state.isStreaming || hasUploading) return
         if (!sessionPreferences.privacyNoticeAccepted.value) {
             _uiState.update { it.copy(showPrivacyNoticeSheet = true) }
             return
         }
-        val parentId = _uiState.value.editingParentMessageId
+        val parentId = state.editingParentMessageId
+        val fallbackTitle = readyAttachments.firstOrNull()?.filename
+        val attachmentUi = readyAttachments.mapNotNull { item ->
+            item.attachmentId?.let { ChatAttachmentUi(name = item.filename, attachmentId = it) }
+        }
         dispatchUserMessage(
             text = text,
             intent = null,
-            studyMode = _uiState.value.studyModeEnabled,
+            studyMode = state.studyModeEnabled,
             clearComposer = true,
             parentMessageId = parentId,
+            attachmentIds = readyAttachmentIds,
+            fallbackTitle = fallbackTitle,
+            attachments = attachmentUi,
         )
     }
 
@@ -340,12 +616,19 @@ class ChatViewModel(
         studyMode: Boolean,
         clearComposer: Boolean,
         parentMessageId: String? = null,
+        attachmentIds: List<String> = emptyList(),
+        fallbackTitle: String? = null,
+        attachments: List<ChatAttachmentUi> = emptyList(),
     ) {
         val clientMsgId = UUID.randomUUID().toString()
         val currentState = _uiState.value
         val existingConvId = currentState.conversationId
         val convId = existingConvId ?: UUID.randomUUID().toString()
-        val title = if (existingConvId == null) deriveTitle(text) else currentState.conversationTitle
+        val title = if (existingConvId == null) {
+            deriveTitle(text.ifBlank { fallbackTitle ?: "" })
+        } else {
+            currentState.conversationTitle
+        }
 
         _uiState.update { state ->
             val userItem = ChatMessageUi(
@@ -354,6 +637,7 @@ class ChatViewModel(
                 role = MessageRole.USER,
                 contentMd = text,
                 status = LocalMessageStatus.SENT,
+                attachments = attachments,
             )
             val assistantItem = ChatMessageUi(
                 stableKey = "assistant:$clientMsgId",
@@ -368,6 +652,7 @@ class ChatViewModel(
                 conversationId = convId,
                 conversationTitle = title,
                 composerText = if (clearComposer) "" else state.composerText,
+                pendingAttachments = if (clearComposer) emptyList() else state.pendingAttachments,
                 isEditingMessage = if (clearComposer) false else state.isEditingMessage,
                 editingParentMessageId = if (clearComposer) null else state.editingParentMessageId,
                 isStreaming = true,
@@ -406,6 +691,7 @@ class ChatViewModel(
                     conversationId = convId,
                     content = text,
                     parentMessageId = parentMessageId,
+                    attachmentIds = attachmentIds,
                     intent = intent,
                     studyMode = studyMode,
                 ),
@@ -664,7 +950,7 @@ class ChatViewModel(
                 return
             }
         }
-        val list = runCatching { client.listConversations(limit = 50u) }.getOrDefault(emptyList())
+        val list = runCatching { client.listAllConversations() }.getOrDefault(emptyList())
         _uiState.update { it.copy(conversations = list) }
     }
 

@@ -3,6 +3,12 @@
 - **Purpose:** Single source of truth for Phase 1 gate state; Lead-only (updated by sole engineer in 4-day deadline mode). Refreshed 2026-12-08 (Day 3).
 - **Current Gate:** **Gate 4 (Compose screens + M1–M4 deadline build)** — Day 2 merged (`71720ab`); Day 3 (`feat/day3-history-actions-privacy-offline`) ready for verification.
 
+## Composer attachments & voice snapshot (2026-12-08)
+- **Android (`feat/composer-attachments-mic`):**
+  - Removed upper-right `+` (`NewChat`) button from `ChatTopBar` (New Chat remains in the navigation drawer).
+  - Updated `FloatingComposer` to a two-row monochrome card with attachment chips, `+` on the left opening a 3-option menu (`Camera`, `Photos`, `Files`), and `Mic` + `Send`/`Stop` inline on the far right.
+  - Added `MediaApiClient` (`uploadAttachment` 2 MB chunked upload, `prepareImageBytes` <=2048px JPEG resize/EXIF-strip, `readFileBytes` <=15 MB, `transcribeAudio` multipart), `RuoSessionCoordinator` 401 refresh-retry wrappers, `MediaApiClientTest`, and English/Filipino strings.
+
 ## Day 3 snapshot (2026-12-08)
 - **Android Day 3 (`feat/day3-history-actions-privacy-offline`):**
   - Conversation rename & delete in drawer and `HistoryScreen` (`combinedClickable` + menu + Rename dialog + destructive Delete confirmation).

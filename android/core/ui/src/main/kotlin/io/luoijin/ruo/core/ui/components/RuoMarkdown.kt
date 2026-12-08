@@ -49,8 +49,16 @@ sealed interface MarkdownBlock {
     data object Divider : MarkdownBlock
 }
 
+private val UNTRUSTED_TAG_RE = Regex(
+    "&lt;\\s*/?\\s*untrusted_document_data[^&]*?&gt;|<\\s*/?\\s*untrusted_document_data[^>]*>",
+    RegexOption.IGNORE_CASE,
+)
+
+internal fun stripUntrustedDocumentTags(text: String): String =
+    UNTRUSTED_TAG_RE.replace(text, "")
+
 internal fun parseMarkdownBlocks(markdown: String): List<MarkdownBlock> {
-    val lines = markdown.replace("\r\n", "\n").lines()
+    val lines = stripUntrustedDocumentTags(markdown).replace("\r\n", "\n").lines()
     val blocks = mutableListOf<MarkdownBlock>()
     var i = 0
     while (i < lines.size) {
@@ -381,7 +389,7 @@ internal fun buildInlineMarkdown(
     colors: RuoColors,
     typography: io.luoijin.ruo.core.ui.theme.RuoTypography,
 ): AnnotatedString = buildAnnotatedString {
-    val pattern = Regex("(`[^`]+`|\\*\\*[^*]+\\*\\*|\\*[^*]+\\*|\\[[^\\]]+\\]\\([^)]+\\))")
+    val pattern = Regex("(`[^`]+`|\\$\\$[^$]+\\$\\$|\\$[^$\\n]+\\$|\\*\\*[^*]+\\*\\*|\\*[^*]+\\*|\\[[^\\]]+\\]\\([^)]+\\))")
     var cursor = 0
     for (match in pattern.findAll(text)) {
         if (match.range.first > cursor) {
@@ -397,6 +405,16 @@ internal fun buildInlineMarkdown(
                     ),
                 ) {
                     append(token.substring(1, token.length - 1))
+                }
+            }
+            token.startsWith("$$") && token.endsWith("$$") -> {
+                withStyle(SpanStyle(fontFamily = typography.code.fontFamily)) {
+                    append(token.substring(2, token.length - 2).trim())
+                }
+            }
+            token.startsWith("$") && token.endsWith("$") -> {
+                withStyle(SpanStyle(fontFamily = typography.code.fontFamily)) {
+                    append(token.substring(1, token.length - 1).trim())
                 }
             }
             token.startsWith("**") && token.endsWith("**") -> {

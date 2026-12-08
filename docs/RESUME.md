@@ -2,6 +2,9 @@
 
 **Main at last verification:** `71720ab` (PR **#32** Day 2 NLP/Study Mode/UTC timestamps merged). **Day 3 branch (`feat/day3-history-actions-privacy-offline`):** conversation rename & delete (drawer + History), assistant regenerate & user edit/resend (`parent_message_id`), persistent offline banner, one-time Gemini free-tier privacy notice sheet, and Settings Privacy & About screens (English + Filipino). **No secrets in this file.**
 
+## Composer attachments & voice status (2026-12-08)
+- **Android (`feat/composer-attachments-mic`):** `ChatTopBar` upper-right `+` removed; `FloatingComposer` two-row layout with `+` menu (`Camera`, `Photos`, `Files`) on left and `Mic` + `Send`/`Stop` inline on far right; `MediaApiClient` + `RuoSessionCoordinator` chunked upload + `/v1/audio/transcribe` (review-before-send); `MediaApiClientTest` + English/Filipino strings.
+
 ## Day 3 status (2026-12-08)
 - **Android (`android/`):** `HistoryScreen`/`HistoryViewModel` & `ChatScreen`/`ChatViewModel` (rename, delete, regenerate, edit & resend, offline banner, one-time privacy notice sheet), `RuoSessionCoordinator.isOffline`, `SessionPreferences.privacyNoticeAccepted`, `SettingsScreen` (`PrivacySettingsScreen`, `AboutSettingsScreen`), and English + Filipino `strings.xml`.
 

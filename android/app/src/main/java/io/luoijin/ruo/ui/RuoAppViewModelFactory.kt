@@ -7,7 +7,7 @@ import io.luoijin.ruo.data.RuoSessionCoordinator
 import io.luoijin.ruo.data.SessionPreferences
 import io.luoijin.ruo.ui.auth.AuthViewModel
 import io.luoijin.ruo.ui.chat.ChatViewModel
-import io.luoijin.ruo.ui.history.HistoryViewModel
+import io.luoijin.ruo.ui.search.SearchViewModel
 import io.luoijin.ruo.ui.settings.SettingsViewModel
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -24,8 +24,8 @@ class RuoAppViewModelFactory @Inject constructor(
             AuthViewModel(authApiClient, sessionPreferences, sessionCoordinator) as T
         modelClass.isAssignableFrom(ChatViewModel::class.java) ->
             ChatViewModel(sessionCoordinator, sessionPreferences) as T
-        modelClass.isAssignableFrom(HistoryViewModel::class.java) ->
-            HistoryViewModel(sessionCoordinator) as T
+        modelClass.isAssignableFrom(SearchViewModel::class.java) ->
+            SearchViewModel(sessionCoordinator) as T
         modelClass.isAssignableFrom(SettingsViewModel::class.java) ->
             SettingsViewModel(sessionPreferences, sessionCoordinator) as T
         else -> error("Unsupported ViewModel class: ${modelClass.name}")
