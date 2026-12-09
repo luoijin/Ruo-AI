@@ -1,41 +1,62 @@
+![Ruo AI — your AI study partner, in your language](docs/assets/ruo-banner-dark.png)
+
 # Ruo AI
 
-- **Purpose:** Say what Ruo AI is, where it stands, and how to find everything else.
-- **Audience:** Anyone opening the repo (owner, reviewers, AI agents).
-- **Status:** Draft
-- **Last updated:** 2026-11-25
-- **Related docs:** [AGENTS.md](AGENTS.md), [docs/PRODUCT.md](docs/PRODUCT.md), [ROADMAP.md](ROADMAP.md)
+Ruo AI is an Android study partner for students and self-learners. It supports English, Filipino, Taglish, and Bisaya-English conversations in a calm, monochrome interface.
 
-## What it is
-Ruo AI is an Android-only AI assistant for students and self-learners, built as a long-term product for Google Play and shown in a portfolio. It is not an MVP. v1 is the full release scope, built to release quality, one phase at a time. v2 is parked ([BACKLOG_V2.md](BACKLOG_V2.md)).
+> **Demo build:** Download `app-debug.apk` from the [current main CI run](https://github.com/luoijin/Ruo-AI/actions/runs/48141651945). This is an arm64 debug APK, not a Play release. See the [demo overview](docs/DEMO_OVERVIEW.md) for its source commit, download command, and limitations.
 
-## Status
-Phase 1 is underway: Gate 1 is complete, the Gate 2 SQLCipher Android spike was verified on API 34, and the Gate 3B Rust/UniFFI bridge is in progress. No Compose screens have been added yet; see [CHANGELOG.md](CHANGELOG.md).
+## What the demo includes
 
-## v1 features [v1]
-Streaming chat with history · camera and multi-image input · file attachments with extraction (PDF, DOCX, TXT, CSV) · voice transcription with review before send · multilingual replies incl. Taglish and Bisaya-English · study mode (hint ladder, check my answer) · Android TTS · share-to-Ruo · document scanner cleanup · citations · quick action chips · feedback buttons · accounts (Google + email code), deletion, export · usage limits · safety · offline · settings. Acceptance criteria: [docs/PRODUCT.md](docs/PRODUCT.md).
+- Streaming AI chat, searchable conversation history, rename/delete, and edit or regenerate actions.
+- Study mode with step-by-step hints and a full walkthrough.
+- Camera, photo, and file attachments, with image/PDF previews and text/PDF export.
+- Voice transcription that places a draft in the composer for review before sending.
+- English/Filipino app settings, theme choices, legal information, and account deletion.
+- Account-backed attachment retention across sign-out and sign-in.
 
-## Tech stack
-Kotlin + Jetpack Compose · headless Rust core (cargo-ndk + UniFFI) · Python FastAPI modular monolith · PostgreSQL + pgvector · Gemini behind a `ModelProvider` interface · $0/month infrastructure. Details and version status: [docs/TECH_STACK.md](docs/TECH_STACK.md).
+## Run locally
 
-## Repo layout
-| Folder | Purpose |
+The backend runs with Docker Compose and requires a private `infra/.env` file. Never commit or print it.
+
+```powershell
+if (-not (Test-Path .\infra\.env)) {
+    Copy-Item .\infra\.env.example .\infra\.env
+}
+# Fill the required local values in infra\.env, then:
+docker compose -f infra\docker-compose.yml up -d
+Invoke-RestMethod http://localhost:8000/health
+```
+
+For restart, health-check, demo account, and OTP instructions, see [Backend and demo account operations](docs/DEMO_OPERATIONS.md). The Android app requires a reachable backend and an invited/allowlisted account.
+
+## Architecture
+
+- **Android:** Kotlin, Jetpack Compose, and a headless Rust core through UniFFI.
+- **Backend:** Python FastAPI and PostgreSQL with pgvector.
+- **AI:** Gemini behind a backend-only provider interface.
+
+See [Architecture](docs/ARCHITECTURE.md) and [Product](docs/PRODUCT.md) for system boundaries and the full v1 scope.
+
+## Project guides
+
+| Guide | What it covers |
 |---|---|
-| [android/](android/README.md) | Kotlin/Compose app |
-| [core-rust/](core-rust/README.md) | Rust core exposed via UniFFI |
-| [ai-service/](ai-service/README.md) | FastAPI backend |
-| [infra/](infra/README.md) | Docker Compose, CI, deployment notes |
-| [docs/](docs/FOLDER_STRUCTURE.md) | All documentation |
+| [Demo overview](docs/DEMO_OVERVIEW.md) | Product context, shipped demo features, current APK, and limitations |
+| [Backend operations](docs/DEMO_OPERATIONS.md) | Start/restart, health checks, invite/OTP, account listing, and deletion checks |
+| [Five-minute demo script](docs/DEMO_SCRIPT.md) | Timed presentation for five members |
+| [Development setup](docs/DEVELOPMENT_SETUP.md) | Local development environment |
+| [Security and privacy](docs/SECURITY_PRIVACY.md) | Data handling and release considerations |
+| [Agent entry point](AGENTS.md) | Repository rules and validation commands |
 
-## Quick start
-Setup lives in one place: [docs/DEVELOPMENT_SETUP.md](docs/DEVELOPMENT_SETUP.md). Agents start at [AGENTS.md](AGENTS.md).
+## Repository
 
-## Docs index
-- Product and design: [PRODUCT](docs/PRODUCT.md), [ARCHITECTURE](docs/ARCHITECTURE.md), [FOLDER_STRUCTURE](docs/FOLDER_STRUCTURE.md), [TECH_STACK](docs/TECH_STACK.md), [GLOSSARY](docs/GLOSSARY.md)
-- Layers: [ANDROID_CLIENT](docs/ANDROID_CLIENT.md), [RUST_CORE](docs/RUST_CORE.md), [API_CONTRACT](docs/API_CONTRACT.md), [DATA_MODEL](docs/DATA_MODEL.md), [AI_PIPELINE](docs/AI_PIPELINE.md)
-- Cross-cutting: [SECURITY_PRIVACY](docs/SECURITY_PRIVACY.md), [INFRASTRUCTURE](docs/INFRASTRUCTURE.md), [TESTING_EVALS](docs/TESTING_EVALS.md), [RELEASE_PLAYBOOK](docs/RELEASE_PLAYBOOK.md)
-- Process: [ROADMAP](ROADMAP.md), [phases](docs/phases/PHASE-1-core-spine.md), [decisions (ADRs)](docs/decisions/README.md), [OPEN_QUESTIONS](docs/OPEN_QUESTIONS.md), [VERIFY_BEFORE_BUILD](docs/VERIFY_BEFORE_BUILD.md)
-- Agents: [AGENTS.md](AGENTS.md), [skills.md](skills.md), [CONTRIBUTING.md](CONTRIBUTING.md)
+| Directory | Purpose |
+|---|---|
+| `android/` | Android app and Rust bridge |
+| `core-rust/` | Headless Rust client core |
+| `ai-service/` | FastAPI service |
+| `infra/` | Docker Compose configuration |
+| `docs/` | Product, architecture, phase, and operations documentation |
 
-## License
-Placeholder: license not yet chosen (see [OPEN_QUESTIONS](docs/OPEN_QUESTIONS.md), Q8).
+Ruo AI is under active development. Demo/legal notices are drafts, AI answers can be wrong, and this debug APK is not approved for public release.
