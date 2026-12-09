@@ -141,9 +141,78 @@ class MediaApiClient @Inject constructor() {
             chunkIndex += 1
         }
 
+        // The backend processes attachments in a background worker, so the final
+        // chunk usually returns "queued". Poll until the job reaches a terminal
+        // state so callers only proceed to send once the document is ready.
+        if (lastStatus != STATUS_READY && lastStatus != STATUS_FAILED) {
+            when (val polled = pollAttachmentStatus(cleanBase, accessToken, created.id, lastStatus)) {
+                is MediaResult.Error -> return@withContext polled
+                is MediaResult.Success -> lastStatus = polled.value
+            }
+        }
+        if (lastStatus == STATUS_FAILED) {
+            return@withContext MediaResult.Error(MediaFailure(MediaFailureCode.VALIDATION_ERROR))
+        }
+
         MediaResult.Success(
             created.copy(status = lastStatus),
         )
+    }
+
+    private fun pollAttachmentStatus(
+        baseUrl: String,
+        accessToken: String,
+        attachmentId: String,
+        initialStatus: String,
+    ): MediaResult<String> {
+        var lastStatus = initialStatus
+        repeat(POLL_MAX_ATTEMPTS) {
+            when (val result = getAttachmentStatus(baseUrl, accessToken, attachmentId)) {
+                is MediaResult.Error -> {
+                    if (result.failure.code == MediaFailureCode.UNAUTHENTICATED) return result
+                }
+                is MediaResult.Success -> {
+                    lastStatus = result.value
+                    if (lastStatus == STATUS_READY || lastStatus == STATUS_FAILED) {
+                        return MediaResult.Success(lastStatus)
+                    }
+                }
+            }
+            Thread.sleep(POLL_INTERVAL_MS)
+        }
+        return MediaResult.Success(lastStatus)
+    }
+
+    private fun getAttachmentStatus(
+        baseUrl: String,
+        accessToken: String,
+        attachmentId: String,
+    ): MediaResult<String> {
+        if (!attachmentId.matches(ATTACHMENT_ID_PATTERN)) {
+            return MediaResult.Error(MediaFailure(MediaFailureCode.VALIDATION_ERROR))
+        }
+        val connection = (URL("$baseUrl/v1/attachments/$attachmentId").openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
+            setRequestProperty("Authorization", "Bearer $accessToken")
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            val status = connection.responseCode
+            val raw = readStream(if (status in 200..299) connection.inputStream else connection.errorStream)
+            return if (status in 200..299) {
+                MediaResult.Success(JSONObject(raw).optString("status", "uploading"))
+            } else {
+                MediaResult.Error(mapErrorResponse(status, raw, null))
+            }
+        } catch (_: IOException) {
+            return MediaResult.Error(MediaFailure(MediaFailureCode.NETWORK))
+        } catch (_: JSONException) {
+            return MediaResult.Error(MediaFailure(MediaFailureCode.INTERNAL))
+        } finally {
+            connection.disconnect()
+        }
     }
 
     suspend fun deleteAttachment(
@@ -577,6 +646,10 @@ class MediaApiClient @Inject constructor() {
         private const val CONNECT_TIMEOUT_MS = 10_000
         private const val READ_TIMEOUT_MS = 30_000
         private const val UPLOAD_READ_TIMEOUT_MS = 60_000
+        private const val POLL_MAX_ATTEMPTS = 60
+        private const val POLL_INTERVAL_MS = 500L
+        private const val STATUS_READY = "ready"
+        private const val STATUS_FAILED = "failed"
         private val ATTACHMENT_ID_PATTERN = Regex("[A-Za-z0-9_-]+")
 
         internal fun buildInitPayload(filename: String, mimeType: String, sizeBytes: Int): JSONObject =

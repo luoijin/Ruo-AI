@@ -34,6 +34,7 @@ Phase numbers refer to [ROADMAP](../ROADMAP.md).
 | 15 | Safety | 1, 3 | Moderation; calm refusal with support info on self-harm; prompt-injection defense |
 | 16 | Offline | 1, 5 | Cached history readable offline (1); drafts and queued messages replay without duplicates (5) |
 | 17 | Settings | 1, 5 | Theme, UI language, response language, privacy controls; UI ships in English and Filipino |
+| 18 | Automation workflow: background attachment processing | 3 | Upload returns `queued` immediately; a Postgres-backed worker extracts/OCRs/classifies/chunks/embeds automatically; transient failures retry without re-upload; expired uploads are swept |
 
 Quota starting points live in [SECURITY_PRIVACY](SECURITY_PRIVACY.md).
 

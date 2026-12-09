@@ -111,6 +111,48 @@ class MediaApiClientTest {
     }
 
     @Test
+    fun `uploadAttachment polls until background processing reports ready`() = runBlocking {
+        var getCalls = 0
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/v1/attachments/init") { exchange ->
+            val resp = """{"id":"att-poll","status":"uploading"}""".toByteArray(StandardCharsets.UTF_8)
+            exchange.sendResponseHeaders(201, resp.size.toLong())
+            exchange.responseBody.use { it.write(resp) }
+        }
+        server.createContext("/v1/attachments/att-poll/chunk") { exchange ->
+            exchange.requestBody.readBytes()
+            val resp = """{"attachment_id":"att-poll","chunk_index":0,"status":"queued"}"""
+                .toByteArray(StandardCharsets.UTF_8)
+            exchange.sendResponseHeaders(200, resp.size.toLong())
+            exchange.responseBody.use { it.write(resp) }
+        }
+        server.createContext("/v1/attachments/att-poll") { exchange ->
+            assertEquals("GET", exchange.requestMethod)
+            assertEquals("Bearer test-token", exchange.requestHeaders.getFirst("Authorization"))
+            getCalls += 1
+            val status = if (getCalls >= 2) "ready" else "indexing"
+            val resp = """{"id":"att-poll","status":"$status"}""".toByteArray(StandardCharsets.UTF_8)
+            exchange.sendResponseHeaders(200, resp.size.toLong())
+            exchange.responseBody.use { it.write(resp) }
+        }
+        server.start()
+        try {
+            val result = MediaApiClient().uploadAttachment(
+                baseUrl = "http://127.0.0.1:${server.address.port}",
+                accessToken = "test-token",
+                filename = "notes.txt",
+                mimeType = "text/plain",
+                bytes = "hello".toByteArray(StandardCharsets.UTF_8),
+            )
+            assertTrue(result is MediaResult.Success)
+            assertEquals("ready", (result as MediaResult.Success).value.status)
+            assertTrue(getCalls >= 2)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
     fun `deleteAttachment sends authenticated delete request`() = runBlocking {
         var deleted = false
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)

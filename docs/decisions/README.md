@@ -18,6 +18,7 @@
 - [ADR-0009](ADR-0009-uniffi-version-and-toolchain.md) UniFFI version and toolchain
 - [ADR-0010](ADR-0010-sqlcipher-android-build.md) SQLCipher Android build configuration (Accepted)
 - [ADR-0011](ADR-0011-encrypted-attachment-cache.md) Encrypted device attachment cache (Accepted)
+- [ADR-0013](ADR-0013-attachment-processing-worker.md) Background attachment-processing worker (Accepted)
 
 ## Write a new ADR when
 - Changing or reopening a locked decision (needs owner approval).

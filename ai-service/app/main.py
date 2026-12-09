@@ -1,5 +1,7 @@
 import time
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -7,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.attachments.router import conversation_attachments_router
 from app.attachments.router import router as attachments_router
+from app.attachments.worker import start_worker, stop_worker
 from app.audio.router import router as audio_router
 from app.auth.router import me_router
 from app.auth.router import router as auth_router
@@ -17,11 +20,22 @@ from app.core.logging import logger, setup_logging
 
 setup_logging(settings.LOG_LEVEL)
 
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    start_worker()
+    try:
+        yield
+    finally:
+        await stop_worker()
+
+
 app = FastAPI(
     title="Ruo AI API",
     version="1.0.0",
     docs_url="/docs" if settings.ENVIRONMENT != "production" else None,
     redoc_url=None,
+    lifespan=lifespan,
 )
 
 # Exception handlers

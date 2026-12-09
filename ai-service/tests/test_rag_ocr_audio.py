@@ -8,6 +8,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
 from app.attachments.models import UploadChunk
+from app.attachments.worker import process_next_job_once
 from app.auth.service import create_access_token
 from app.core.database import async_session_maker
 from app.documents import (
@@ -28,6 +29,13 @@ async def client():
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         yield ac
+
+
+async def _drain_worker(max_jobs: int = 20) -> None:
+    """Process every queued attachment job so tests can assert terminal state."""
+    for _ in range(max_jobs):
+        if not await process_next_job_once():
+            break
 
 
 def _make_pdf_bytes(pages: list[str]) -> bytes:
@@ -128,7 +136,9 @@ async def test_attachment_pdf_ocr_classification_export_and_chat_citations(clien
         content=pdf_bytes,
     )
     assert chunk_resp.status_code == 200
-    assert chunk_resp.json()["status"] == "ready"
+    assert chunk_resp.json()["status"] == "queued"
+
+    await _drain_worker()
     assert spy.ocr_calls == 1
 
     # Original upload chunks remain account-owned after processing.
@@ -308,8 +318,12 @@ async def test_attachment_rejects_password_pdf_and_spoofed_header(client: AsyncC
         params={"chunk_index": 0},
         content=b"NOT_A_PDF_12",
     )
-    assert bad_put.status_code == 422
-    assert bad_put.json()["code"] == "UNSUPPORTED_TYPE"
+    assert bad_put.status_code == 200
+    assert bad_put.json()["status"] == "queued"
+    await _drain_worker()
+    bad_detail = await client.get(f"/v1/attachments/{bad_id}", headers=headers)
+    assert bad_detail.json()["status"] == "failed"
+    assert bad_detail.json()["error_code"] == "UNSUPPORTED_TYPE"
 
     # Password-protected PDF
     doc = fitz.open()
@@ -329,8 +343,12 @@ async def test_attachment_rejects_password_pdf_and_spoofed_header(client: AsyncC
         params={"chunk_index": 0},
         content=encrypted_pdf,
     )
-    assert pw_put.status_code == 422
-    assert pw_put.json()["code"] == "PASSWORD_PROTECTED"
+    assert pw_put.status_code == 200
+    assert pw_put.json()["status"] == "queued"
+    await _drain_worker()
+    pw_detail = await client.get(f"/v1/attachments/{pw_id}", headers=headers)
+    assert pw_detail.json()["status"] == "failed"
+    assert pw_detail.json()["error_code"] == "PASSWORD_PROTECTED"
 
 
 @pytest.mark.asyncio

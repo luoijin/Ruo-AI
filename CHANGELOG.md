@@ -18,6 +18,7 @@ Every merged change updates this file under `[Unreleased]`.
 
 ## [Unreleased]
 ### Added
+- Automation workflow: background attachment-processing worker (ADR-0013). The final chunk now enqueues a Postgres `processing_jobs` row and returns `queued`; an in-process asyncio worker claims jobs with `FOR UPDATE SKIP LOCKED` + leases, runs extraction/Vision OCR/topic classification/chunking/embedding/indexing, retries transient failures with backoff, reclaims stale leases, and sweeps expired uploads. Alembic `0006_processing_job_worker`; Android `MediaApiClient` polls `GET /attachments/{id}` until ready. Toggle with `ATTACHMENT_WORKER_ENABLED`.
 - Demo documentation: current APK location and limits, backend health/restart and invite/OTP/account-deletion procedures, a five-person timed demo script, and a refreshed root README with the supplied Ruo AI banner.
 
 ### Fixed

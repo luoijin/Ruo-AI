@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     GEMINI_THINKING_LEVEL: str | None = Field(default=None)
     SSE_KEEPALIVE_INTERVAL_SECONDS: int = Field(default=15, ge=0)
 
+    # Background attachment-processing worker (ADR-0007 / ADR-0012)
+    ATTACHMENT_WORKER_ENABLED: bool = Field(default=True)
+
     # Email
     EMAIL_FROM: str = Field(default="no-reply@ruo.ai")
 

@@ -2,7 +2,7 @@ import json
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.attachments.models import Attachment, ExtractedContent, ProcessingJob, UploadChunk
@@ -109,7 +109,8 @@ async def init_attachment(
     )
     session.add(att)
     await session.flush()
-    session.add(ProcessingJob(attachment_id=att.id, status="queued", stage="uploading"))
+    # Not claimable until the final chunk arrives and flips this to "queued".
+    session.add(ProcessingJob(attachment_id=att.id, status="uploading", stage="uploading"))
     await session.commit()
     return _to_attachment_response(att)
 
@@ -150,7 +151,7 @@ async def upload_attachment_chunk(
         raise AppException(422, "FILE_TOO_LARGE", "Size Mismatch", "Uploaded chunks exceed declared size.")
 
     if received_bytes == att.size_bytes:
-        await process_attachment(session, attachment=att)
+        await enqueue_attachment_processing(session, attachment=att)
 
     return ChunkUploadResponse(
         attachment_id=att.id,
@@ -161,19 +162,38 @@ async def upload_attachment_chunk(
     )
 
 
+async def enqueue_attachment_processing(session: AsyncSession, *, attachment: Attachment) -> None:
+    """Mark a fully uploaded attachment as claimable by the background worker."""
+    job = await session.scalar(select(ProcessingJob).where(ProcessingJob.attachment_id == attachment.id))
+    if job is None:
+        job = ProcessingJob(attachment_id=attachment.id)
+        session.add(job)
+    job.status = "queued"
+    job.stage = "queued"
+    job.error_code = None
+    job.next_attempt_at = None
+    job.locked_by = None
+    job.lease_expires_at = None
+    attachment.status = "queued"
+    attachment.error_code = None
+    await session.commit()
+
+
 async def process_attachment(session: AsyncSession, *, attachment: Attachment) -> Attachment:
-    """Assemble chunks, extract/OCR text, classify topic, chunk+embed, and purge raw chunks."""
+    """Extract/OCR text, classify topic, chunk+embed, and store chunks.
+
+    Lifecycle (running/failed/retry) is owned by the worker in
+    :mod:`app.attachments.worker`; this function only advances processing and
+    raises on error so the worker can decide between retry and failure.
+    """
     provider = get_model_provider()
     job = await session.scalar(select(ProcessingJob).where(ProcessingJob.attachment_id == attachment.id))
     if job is None:
         job = ProcessingJob(attachment_id=attachment.id, status="running", stage="parsing", attempts=1)
         session.add(job)
-    else:
-        job.status = "running"
-        job.stage = "parsing"
-        job.attempts += 1
 
     attachment.status = "parsing"
+    job.stage = "parsing"
     await session.commit()
 
     chunk_rows = (
@@ -189,74 +209,57 @@ async def process_attachment(session: AsyncSession, *, attachment: Attachment) -
     )
     raw_bytes = b"".join(row.data for row in chunk_rows)
 
-    try:
-        extracted = await extract_document(
-            raw_bytes,
-            declared_mime=attachment.mime_type,
-            filename=attachment.filename,
-            provider=provider,
-        )
-        category = classify_document_topic(extracted.full_markdown)
-        attachment.status = "indexing"
-        attachment.page_count = extracted.page_count
-        attachment.category = category
-        job.stage = "indexing"
-        await session.flush()
+    extracted = await extract_document(
+        raw_bytes,
+        declared_mime=attachment.mime_type,
+        filename=attachment.filename,
+        provider=provider,
+    )
+    category = classify_document_topic(extracted.full_markdown)
+    attachment.status = "indexing"
+    attachment.page_count = extracted.page_count
+    attachment.category = category
+    job.stage = "indexing"
+    await session.flush()
 
-        existing_extracted = await session.scalar(
-            select(ExtractedContent).where(ExtractedContent.attachment_id == attachment.id)
-        )
-        if existing_extracted is None:
-            session.add(
-                ExtractedContent(
-                    attachment_id=attachment.id,
-                    full_markdown=extracted.full_markdown,
-                    token_count=extracted.token_count,
-                    ocr_pages_json=format_ocr_pages_json(extracted.ocr_pages),
-                    category=category,
-                )
+    existing_extracted = await session.scalar(
+        select(ExtractedContent).where(ExtractedContent.attachment_id == attachment.id)
+    )
+    if existing_extracted is None:
+        session.add(
+            ExtractedContent(
+                attachment_id=attachment.id,
+                full_markdown=extracted.full_markdown,
+                token_count=extracted.token_count,
+                ocr_pages_json=format_ocr_pages_json(extracted.ocr_pages),
+                category=category,
             )
-        else:
-            existing_extracted.full_markdown = extracted.full_markdown
-            existing_extracted.token_count = extracted.token_count
-            existing_extracted.ocr_pages_json = format_ocr_pages_json(extracted.ocr_pages)
-            existing_extracted.category = category
-
-        await index_document_chunks(
-            session,
-            attachment_id=attachment.id,
-            full_markdown=extracted.full_markdown,
-            provider=provider,
         )
+    else:
+        existing_extracted.full_markdown = extracted.full_markdown
+        existing_extracted.token_count = extracted.token_count
+        existing_extracted.ocr_pages_json = format_ocr_pages_json(extracted.ocr_pages)
+        existing_extracted.category = category
 
-        attachment.status = "ready"
-        attachment.error_code = None
-        attachment.original_available = True
-        attachment.expires_at = None
-        job.status = "ready"
-        job.stage = "ready"
-        await session.commit()
-        return attachment
-    except AppException as exc:
-        await session.execute(delete(UploadChunk).where(UploadChunk.attachment_id == attachment.id))
-        attachment.status = "failed"
-        attachment.original_available = False
-        attachment.error_code = exc.code
-        job.status = "failed"
-        job.stage = "failed"
-        job.error_code = exc.code
-        await session.commit()
-        raise
-    except Exception:
-        await session.execute(delete(UploadChunk).where(UploadChunk.attachment_id == attachment.id))
-        attachment.status = "failed"
-        attachment.original_available = False
-        attachment.error_code = "PROCESSING_ERROR"
-        job.status = "failed"
-        job.stage = "failed"
-        job.error_code = "PROCESSING_ERROR"
-        await session.commit()
-        raise
+    await index_document_chunks(
+        session,
+        attachment_id=attachment.id,
+        full_markdown=extracted.full_markdown,
+        provider=provider,
+    )
+
+    attachment.status = "ready"
+    attachment.error_code = None
+    attachment.original_available = True
+    attachment.expires_at = None
+    job.status = "ready"
+    job.stage = "ready"
+    job.error_code = None
+    job.locked_by = None
+    job.lease_expires_at = None
+    job.next_attempt_at = None
+    await session.commit()
+    return attachment
 
 
 async def get_attachment_detail(session: AsyncSession, *, user_id: str, attachment_id: str) -> AttachmentResponse:
