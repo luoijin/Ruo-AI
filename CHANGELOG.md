@@ -17,6 +17,9 @@ Every merged change updates this file under `[Unreleased]`.
 - **Security**: vulnerability fixes or hardening
 
 ## [Unreleased]
+### Added
+- Demo documentation: current APK location and limits, backend health/restart and invite/OTP/account-deletion procedures, a five-person timed demo script, and a refreshed root README with the supplied Ruo AI banner.
+
 ### Fixed
 - Sign-in and verification content is centered around the form, chat greeting is smaller, and Settings titles and selected theme/language indicators match the requested monochrome UI.
 - Chat attachment previews now reload from the signed-in account after sign-out; retained originals are downloadable and are deleted when their conversation or account is deleted.
