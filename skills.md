@@ -61,7 +61,7 @@ Each playbook: **When**, **Conventions**, **Recipe**, **Pitfalls**, **Verify**. 
 
 ## 9. Document extraction and RAG
 - **When:** attachments pipeline.
-- **Recipe:** header-check type → size/page caps → job → extract → OCR only scanned pages → store Markdown with page markers → under about 12,000 tokens send full, else chunk (about 500 tokens, overlap), embed, hybrid retrieve → purge raw.
+- **Recipe:** header-check type → size/page caps → job → extract → OCR only scanned pages → store Markdown with page markers → under about 12,000 tokens send full, else chunk (about 500 tokens, overlap), embed, hybrid retrieve. Retain originals under the account quota and delete on attachment, conversation, or account deletion ([ADR-0012](docs/decisions/ADR-0012-account-backed-attachment-retention.md)).
 - **Pitfalls:** parsing on the request thread; skipping the isolation wrapper; keeping raw files; embedding dimension mismatch.
 - **Verify:** real fixtures; spoofed-extension and zip-bomb tests; retrieval test.
 
@@ -82,8 +82,8 @@ Run on any change touching auth, uploads, prompts, storage or logging.
 - [ ] No secrets in code, logs or app
 - [ ] Provider key only on backend
 - [ ] Untrusted text passes through the isolation wrapper
-- [ ] Upload type by header; caps enforced; raw purge in place
-- [ ] Quotas and invite gate enforced server-side
+- [ ] Upload type by header; per-file and account caps enforced; originals deleted through attachment/conversation/account cascades
+- [ ] Implemented quotas and the invite gate are enforced server-side; unimplemented upload targets are labeled explicitly
 - [ ] Tokens hashed/rotated; no cleartext traffic in release
 - [ ] No message content in logs
 - [ ] Deletion cascades cover any new table

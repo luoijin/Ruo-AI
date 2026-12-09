@@ -3,10 +3,10 @@
 - **Purpose:** Tell users plainly what Ruo AI collects, why, who receives it and what they can do.
 - **Audience:** Users, the owner, and a legal reviewer.
 - **Status:** NOT legal advice.
-- **Last updated:** 2026-12-08
+- **Last updated:** 2026-12-09
 - **Related docs:** [SECURITY_PRIVACY](../SECURITY_PRIVACY.md), [TERMS_OF_USE](TERMS_OF_USE.md), [IN_APP_NOTICES](IN_APP_NOTICES.md)
 
-> **Demo notice:** This is a draft for the demo build, not legal advice and not approved for publication. It describes only currently shipped behavior. Age and consent rules, server-side deletion periods, and public policy hosting are not finalized.
+> **Demo notice:** This is a draft for the demo build, not legal advice and not approved for publication. It describes only currently shipped behavior. Age and consent rules, database-backup retention, and public policy hosting are not finalized.
 
 **Effective date:** December 8, 2026 · **Controller:** luoijin, Philippines, ruoai.support@gmail.com
 
@@ -30,16 +30,16 @@ To provide the chat service, keep your conversation history, show the right lang
 - We share data when the law requires it, or to protect users and the service.
 
 ## 5. Where your data is stored and for how long
-- **On your device:** conversations and drafts are stored in an encrypted local database. Signing out removes the local copy from the device.
-- **On Ruo AI's server:** your account, conversations, and messages are stored to provide the service. Deleting a conversation hides it from normal lists; a permanent server-side deletion period is not set for this demo. In-app account deletion is not available. Contact ruoai.support@gmail.com to request account or data deletion.
-- **Uploaded files or images:** raw uploads are purged after processing or within 24 hours, whichever comes first. Extracted text and document indexes may remain with the related conversation until it is deleted.
-- Backup retention details are not finalized for this demo.
+- **On your device:** conversations and drafts are stored in an encrypted local database. Original attachments are kept in an encrypted, app-private cache until you delete the conversation or sign out. The cache is limited to 250 MB (250,000,000 bytes); when it is full, new attachment uploads are blocked until you free space by deleting a conversation. Signing out removes the local copy from the device.
+- **On Ruo AI's server:** your account, conversations, messages, and their attachments are stored to provide the service. Deleting a conversation removes its original attachments from the active database. You can request deletion of your account in Settings; the app deletes the account and related records, including attachment originals, from the active database. Database-backup retention details are not finalized for this demo.
+- **Uploaded files or images:** originals remain on your account so you can view them after signing out and signing in again. Account attachment originals have a cumulative 250 MB limit; each file is limited to 15 MiB. Signing out clears only this device's encrypted cache. Extracted text and document indexes are deleted with their attachment.
+- The encrypted local attachment cache is not backed up. It is limited to 250 MB and is cleared on sign-out or conversation deletion.
 
 ## 6. Security
 We use encryption on the device, secure connections to our server, access limits, hashed credentials and rate limits. No system is perfectly secure. Report problems to ruoai.support@gmail.com.
 
 ## 7. Your choices and rights
-You can use the app's settings, sign out, or contact us at ruoai.support@gmail.com with questions or requests about your data. Data export is not available in this demo. Your rights may depend on where you live.
+You can use Settings to sign out or request account deletion, or contact us at ruoai.support@gmail.com with questions about your data. Data export is not available in this demo. Your rights may depend on where you live.
 
 ## 8. Children and students
 Age and parental-consent rules for this beta are not finalized. This draft does not define an eligibility rule.

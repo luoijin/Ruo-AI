@@ -127,6 +127,7 @@ def test_determine_study_step_and_prompt_builder():
     assert "STEP 1 OF 3" in step1_prompt
     assert "DO NOT state, compute, or hint at the final" in step1_prompt
     assert "CHECK STUDENT ANSWER" in step1_prompt
+    assert "3 x 4 = 12, x^2, sqrt(25) = 5" in step1_prompt
     assert "Never wrap math in LaTeX" in step1_prompt
 
     document_prompt = build_system_instruction(

@@ -3,6 +3,7 @@ package io.luoijin.ruo.ui.settings
 import androidx.annotation.RawRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.luoijin.ruo.R
@@ -61,14 +61,13 @@ private fun SettingsTopBar(
             onClick = onBack,
             visualSize = 40.dp,
         )
+        Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = title,
             style = RuoTheme.typography.screenTitle,
             color = RuoTheme.colors.ink,
-            textAlign = TextAlign.Center,
             modifier = Modifier.weight(1f),
         )
-        Spacer(modifier = Modifier.width(48.dp))
     }
 }
 
@@ -87,6 +86,8 @@ fun SettingsScreen(
         viewModel.effects.collect { effect ->
             if (effect is SettingsEffect.SignedOut) {
                 onSignedOut()
+            } else if (effect is SettingsEffect.AccountDeleted) {
+                onSignedOut()
             }
         }
     }
@@ -99,6 +100,17 @@ fun SettingsScreen(
             dismissText = stringResource(R.string.cancel),
             onConfirm = viewModel::confirmSignOut,
             onDismiss = { viewModel.setSignOutDialogVisible(false) },
+            isDestructive = true,
+        )
+    }
+    if (state.showDeleteAccountDialog) {
+        RuoConfirmDialog(
+            title = stringResource(R.string.settings_delete_account_title),
+            message = stringResource(R.string.settings_delete_account_body),
+            confirmText = stringResource(R.string.settings_delete_account_confirm),
+            dismissText = stringResource(R.string.cancel),
+            onConfirm = viewModel::confirmDeleteAccount,
+            onDismiss = { viewModel.setDeleteAccountDialogVisible(false) },
             isDestructive = true,
         )
     }
@@ -123,7 +135,7 @@ fun SettingsScreen(
         Spacer(modifier = Modifier.height(6.dp))
         RuoGroupedList {
             val themeLabel = when (state.themeMode) {
-                ThemeMode.AUTOMATIC -> stringResource(R.string.theme_automatic)
+                ThemeMode.AUTOMATIC -> stringResource(R.string.theme_system)
                 ThemeMode.LIGHT -> stringResource(R.string.theme_light)
                 ThemeMode.DARK -> stringResource(R.string.theme_dark)
             }
@@ -174,6 +186,30 @@ fun SettingsScreen(
                 isDestructive = true,
                 onClick = { viewModel.setSignOutDialogVisible(true) },
             )
+            RuoGroupedDivider()
+            RuoListRow(
+                title = stringResource(R.string.settings_delete_account),
+                leadingIcon = RuoIcons.Delete,
+                showChevron = false,
+                isDestructive = true,
+                onClick = { viewModel.setDeleteAccountDialogVisible(true) },
+            )
+        }
+        if (state.isDeletingAccount) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.settings_delete_account_progress),
+                style = RuoTheme.typography.caption,
+                color = RuoTheme.colors.inkSoft,
+            )
+        }
+        state.accountErrorRes?.let { messageRes ->
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = stringResource(messageRes),
+                style = RuoTheme.typography.body,
+                color = RuoTheme.colors.error,
+            )
         }
         Spacer(modifier = Modifier.height(24.dp))
     }
@@ -203,7 +239,7 @@ fun ThemeSettingsScreen(
 
         RuoGroupedList {
             RuoCheckRow(
-                title = stringResource(R.string.theme_automatic),
+                title = stringResource(R.string.theme_system),
                 selected = state.themeMode == ThemeMode.AUTOMATIC,
                 onClick = { viewModel.selectTheme(ThemeMode.AUTOMATIC) },
             )
@@ -211,14 +247,12 @@ fun ThemeSettingsScreen(
             RuoCheckRow(
                 title = stringResource(R.string.theme_light),
                 selected = state.themeMode == ThemeMode.LIGHT,
-                leadingIcon = RuoIcons.Sun,
                 onClick = { viewModel.selectTheme(ThemeMode.LIGHT) },
             )
             RuoGroupedDivider()
             RuoCheckRow(
                 title = stringResource(R.string.theme_dark),
                 selected = state.themeMode == ThemeMode.DARK,
-                leadingIcon = RuoIcons.Moon,
                 onClick = { viewModel.selectTheme(ThemeMode.DARK) },
             )
         }
@@ -235,7 +269,11 @@ private fun StudyModeDefaultRow(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
-            .clickable(role = Role.Switch) { onCheckedChange(!checked) }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Switch,
+            ) { onCheckedChange(!checked) }
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

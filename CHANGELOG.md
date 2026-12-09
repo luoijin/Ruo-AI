@@ -3,7 +3,7 @@
 - **Purpose:** Record every notable change. Format: Keep a Changelog; versioning: Semantic Versioning.
 - **Audience:** Everyone.
 - **Status:** Draft
-- **Last updated:** 2026-12-07
+- **Last updated:** 2026-12-09
 - **Related docs:** [CONTRIBUTING.md](CONTRIBUTING.md), [AGENTS.md](AGENTS.md)
 
 Every merged change updates this file under `[Unreleased]`.
@@ -18,6 +18,19 @@ Every merged change updates this file under `[Unreleased]`.
 
 ## [Unreleased]
 ### Added
+- Demo documentation: current APK location and limits, backend health/restart and invite/OTP/account-deletion procedures, a five-person timed demo script, and a refreshed root README with the supplied Ruo AI banner.
+
+### Fixed
+- Sign-in and verification content is centered around the form, chat greeting is smaller, and Settings titles and selected theme/language indicators match the requested monochrome UI.
+- Chat attachment previews now reload from the signed-in account after sign-out; retained originals are downloadable and are deleted when their conversation or account is deleted.
+- Android chat history now keeps each prompt before its reply when both rows share a timestamp; the bottom composer gets a soft canvas fade, and reply actions align more closely with message content.
+
+### Changed
+- Android Settings labels are unified; About now uses the requested legal-link names, theme selection says System, and theme/language options no longer show circle indicators or unnecessary mode icons.
+
+### Added
+- Account-backed attachment originals in PostgreSQL with a 250 MB per-account quota, message-to-attachment links, authenticated original downloads, and an in-app account deletion flow.
+- Android chat attachment previews and full-screen image/PDF viewers, original-file downloads through the Storage Access Framework, text copy/PDF export, and a Keystore-encrypted 250 MB local attachment cache retained until conversation deletion.
 - Android About legal pages: Privacy Policy, Terms of Use, and Open Source Licenses; demo notices and scrollable English/Filipino draft documents are loaded from app resources without external links.
 - Android composer attachments & voice input (`feat/composer-attachments-mic`): removed the upper-right `+` New Chat button from `ChatTopBar`, redesigned `FloatingComposer` into a two-row monochrome card with `+` on the left (opening a 3-option menu: `Camera`, `Photos`, `Files`) and inline `Mic` + `Send`/`Stop` on the far right, added `MediaApiClient` (<=2048px JPEG resize/EXIF-strip, 2 MB chunked `/v1/attachments/init` + `/v1/attachments/{id}/chunk`, and `/v1/audio/transcribe` placing transcripts into the composer for review-before-send per ADR-0006), and `MediaApiClientTest`.
 - Backend AI pipeline (`ai-service/`): `pgvector` 768-dim `document_chunks` + GIN `tsvector` hybrid RAG search (Alembic `0004_rag_ocr_audio`), `GeminiProvider` + `FakeProvider` `embed`/`ocr_image`/`transcribe`/multimodal `images`, PDF/DOCX/TXT/CSV/image extraction with Vision OCR fallback, injection-isolation wrapper, topic classification intro (`Sports`, `Science`, etc.), `.txt`/`.pdf` extracted-text export (`GET /v1/attachments/{id}/export`), `POST /v1/audio/transcribe`, and `attachment_ids` + `citation` SSE events in chat (`tests/test_rag_ocr_audio.py`).
@@ -87,7 +100,7 @@ Every merged change updates this file under `[Unreleased]`.
 ### Fixed
 - Chat UI: pin the composer as a bottom layout sibling with `adjustResize`/IME insets, keep the last reply clear of it, tighten reply actions, align settings titles with back buttons, remove the duplicate Settings drawer row, and remove the redundant Settings privacy row and AI disclaimer.
 - Camera and Photos attachments failed with `Unable to open image stream`: `prepareImageBytes` treated the `BitmapFactory.decodeStream` `inJustDecodeBounds` pass (which returns null by design) as a failed open, so every camera/photo upload threw before reaching the network. The bounds pass now opens the stream explicitly and only the decode pass is null-checked.
-- Chat document UX: `RuoMarkdownText` strips leaked `<untrusted_document_data>` tags and renders `$`/`$$` math delimiters as plain monospace text; sent user messages now show their uploaded attachment chips with working `Export as text` / `Export as PDF` buttons (download via `GET /v1/attachments/{id}/export` and share through the app `FileProvider`); backend prompts no longer echo the untrusted wrapper, the context block, or raw export URLs, and ask for plain-text math.
+- Chat document UX: `RuoMarkdownText` strips leaked `<untrusted_document_data>` tags and renders `$`/`$$` math delimiters as plain monospace text; sent user messages now show their uploaded attachment chips with working `Export as text` / `Export as PDF` buttons (download via `GET /v1/attachments/{id}/export` and share through the app `FileProvider`). Media upload and transcription wait for privacy-notice acceptance, and discarded uploads are deleted server-side.
 - Reject out-of-range aware sync cursor timestamps with 422 `INVALID_CURSOR` instead of `OverflowError` / 500. *(integration)*
 - Fixed the Android CI debug APK signer check to compare against the certificate for the configured key alias instead of the first certificate in the keystore, which could block stable debug APK publication for Gate 4A device validation.
 - Fixed quota check-then-act TOCTOU race condition using a single atomic conditional upsert (`ON CONFLICT ... DO UPDATE ... WHERE request_count < limit RETURNING; zero rows = exhausted`) so quota limits are strictly enforced under concurrency without over-counting or over-allowing.

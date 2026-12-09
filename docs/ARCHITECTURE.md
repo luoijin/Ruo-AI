@@ -81,7 +81,7 @@ sequenceDiagram
   W->>DB: claim job (row lock, heartbeat)
   W->>W: extract text/tables; vision OCR only for scanned pages
   W->>DB: extracted_content; chunks + embeddings if long
-  W->>DB: purge raw chunks, status ready
+  W->>DB: retain original chunks, status ready
   API-->>RC: attachment events SSE: ready
 ```
 

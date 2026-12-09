@@ -4,12 +4,12 @@
     <string name="back">Bumalik</string>
 
     <!-- Sign in -->
-    <string name="sign_in_title">mag-sign in.</string>
+    <string name="sign_in_title">Mag-sign in</string>
     <string name="sign_in_subtitle">Mag-sign in gamit ang email mo para magsimulang mag-aral.</string>
     <string name="email_placeholder">Email address</string>
     <string name="invite_code_placeholder">Invite code (para sa bagong user)</string>
     <string name="send_code">Magpadala ng code</string>
-    <string name="verify_title">i-verify.</string>
+    <string name="verify_title">I-verify</string>
     <string name="verify_subtitle">Ilagay ang 6-digit code na ipinadala sa %1$s</string>
     <string name="code_placeholder">6-digit code</string>
     <string name="verify_button">I-verify</string>
@@ -39,7 +39,7 @@
     <string name="default_conversation_title">Bagong usapan</string>
 
     <!-- Chat -->
-    <string name="empty_greeting">paano kita matutulungan.</string>
+    <string name="empty_greeting">Paano kita matutulungan?</string>
     <string name="composer_placeholder">Magtanong kahit ano…</string>
     <string name="cd_send_message">Ipadala ang mensahe</string>
     <string name="cd_stop_streaming">Ihinto ang sagot</string>
@@ -75,7 +75,7 @@
 
     <!-- Privacy & About -->
     <string name="privacy_sheet_title">bago ka magsimula.</string>
-    <string name="privacy_notice_body">Ipinapadala ang mga mensahe mo sa Gemini API ng Google para makabuo ng sagot. Sa libreng bersyon, maaaring gamitin ng Google ang isinumiteng nilalaman para mapabuti ang mga produkto nito. Huwag maglagay ng sensitibong personal na impormasyon, gaya ng password, numero ng ID o detalye ng kalusugan.</string>
+    <string name="privacy_notice_body">Ipinapadala sa server ng Ruo AI ang mga mensahe at napili mong larawan o file para sa chat at pagproseso ng dokumento. Maaari ring ipadala sa Gemini API ng Google ang kaugnay na nilalaman para makabuo ng sagot. Nananatili sa iyong account ang mga orihinal na attachment (hanggang 250 MB sa kabuuan) para matingnan mo muli pagkatapos mag-sign in; inaalis ang mga ito kapag binura mo ang iyong account. Binubura ng pag-sign out ang naka-encrypt na cache sa device na ito. Ipinapadala sa server ang mga voice recording para gawing transcript, at inilalagay ang transcript sa composer para masuri mo bago ipadala. Sa libreng bersyon, maaaring gamitin ng Google ang isinumiteng nilalaman para mapabuti ang mga produkto nito. Huwag maglagay ng sensitibong personal na impormasyon, gaya ng password, numero ng ID o detalye ng kalusugan.</string>
     <string name="privacy_sheet_accept">naiintindihan ko</string>
     <string name="privacy_sheet_more">basahin ang buong patakaran</string>
 
@@ -104,7 +104,7 @@
     <string name="search_empty">Walang tugmang usapan.</string>
 
     <!-- Settings -->
-    <string name="settings_title">mga setting.</string>
+    <string name="settings_title">Mga setting</string>
     <string name="settings_section_appearance">ANYO</string>
     <string name="settings_section_study_language">PAG-AARAL AT WIKA</string>
     <string name="settings_section_account">ACCOUNT</string>
@@ -114,24 +114,31 @@
     <string name="settings_study_mode_subtitle">Simulan ang bagong usapan gamit ang sunod-sunod na pahiwatig</string>
     <string name="settings_app_language">Wika ng app</string>
     <string name="response_language_title">wika ng sagot.</string>
-    <string name="app_language_title">wika ng app.</string>
+    <string name="app_language_title">Wika</string>
     <string name="settings_section_about">TUNGKOL</string>
     <string name="settings_about">Tungkol sa app</string>
-    <string name="settings_privacy_policy">patakaran sa privacy</string>
-    <string name="settings_terms">mga tuntunin ng paggamit</string>
+    <string name="settings_privacy_policy">Patakaran sa privacy</string>
+    <string name="settings_terms">Mga tuntunin ng paggamit</string>
     <string name="settings_signout_title">mag-sign out?</string>
-    <string name="settings_signout_body">Aalisin nito sa device na ito ang lokal na kopya ng mga usapan mo. Mawawala ang mga mensaheng hindi pa naipapadala.</string>
-    <string name="settings_about_licenses">mga lisensya ng open-source</string>
+    <string name="settings_signout_body">Aalisin nito sa device na ito ang lokal na kopya ng mga usapan at cache ng attachment. Mananatili sa account mo ang mga usapan at attachment para makita muli pagkatapos mag-sign in. Mawawala ang mga mensaheng hindi pa naipapadala.</string>
+    <string name="settings_about_licenses">Mga lisensya ng open source</string>
     <string name="legal_draft_label">DRAFT - DEMO BUILD</string>
-    <string name="privacy_title">patakaran sa privacy</string>
-    <string name="terms_title">mga tuntunin ng paggamit</string>
-    <string name="about_licenses_title">mga lisensya ng open-source</string>
+    <string name="privacy_title">Patakaran sa privacy</string>
+    <string name="terms_title">Mga tuntunin ng paggamit</string>
+    <string name="about_licenses_title">Mga lisensya ng open source</string>
     <string name="about_title">Tungkol</string>
     <string name="about_app_name">Ruo AI para sa Android</string>
     <string name="about_licenses_body">Plus Jakarta Sans (SIL Open Font License 1.1)\nSolar Icons ng 480 Design (CC BY 4.0)\nSQLCipher (BSD-style)\nUniFFI (MPL-2.0)</string>
     <string name="settings_sign_out">Mag-sign out</string>
-    <string name="theme_title">tema.</string>
-    <string name="theme_automatic">Awtomatiko</string>
+    <string name="settings_delete_account">Burahin ang account</string>
+    <string name="settings_delete_account_title">Burahin ang account mo?</string>
+    <string name="settings_delete_account_body">Buburahin nito sa mga aktibong system ng Ruo AI ang account, mga usapan, mensahe, at kalakip na file mo. Hindi na ito maibabalik. Hindi pa pinal ang pagpapanatili ng mga backup ng database.</string>
+    <string name="settings_delete_account_confirm">Burahin ang account</string>
+    <string name="settings_delete_account_progress">Binubura ang account mo…</string>
+    <string name="account_delete_failed">Hindi mabura ang account mo. Subukan muli.</string>
+    <string name="account_delete_network_error">Hindi maabot ang server. Hindi nabura ang account mo; tingnan ang koneksyon at subukan muli.</string>
+    <string name="theme_title">Tema</string>
+    <string name="theme_system">System</string>
     <string name="theme_light">Maliwanag</string>
     <string name="theme_dark">Madilim</string>
     <string name="sign_out_confirm">Mag-sign out</string>
@@ -150,8 +157,17 @@
     <string name="mic_permission_denied">Kailangan ng pahintulot sa mikropono para sa boses na input.</string>
     <string name="attachment_too_large">Masyadong malaki ang file (max 15 MB).</string>
     <string name="transcribe_failed">Hindi maisalin ang audio. Subukan ulit.</string>
-    <string name="export_text">I-export bilang text</string>
     <string name="export_pdf">I-export bilang PDF</string>
-    <string name="export_chooser_title">I-export ang dokumento</string>
     <string name="export_failed">Hindi na-export ang dokumento. Subukan ulit.</string>
+    <string name="attachment_cache_full">Puno na ang naka-encrypt na imbakan ng attachment (250 MB). Magtanggal ng usapan upang makapagdagdag ng file.</string>
+    <string name="attachment_storage_full">Puno na ang imbakan ng attachment sa account (250 MB). Magtanggal ng usapan upang makapag-upload pa ng file.</string>
+    <string name="attachment_cache_failed">Hindi ligtas na na-save o natanggal ang attachment na ito. Subukan muli.</string>
+    <string name="conversation_load_failed">Hindi ma-load ang usapang ito. Suriin ang koneksyon at subukan muli.</string>
+    <string name="attachment_preview_failed">Hindi ma-load ang attachment na ito.</string>
+    <string name="attachment_saved">Na-save ang file.</string>
+    <string name="attachment_copy_text">Kopyahin ang teksto</string>
+    <string name="attachment_pdf_preview_unavailable">Walang preview para sa PDF na ito.</string>
+    <string name="attachment_page_indicator">Pahina %1$d sa %2$d</string>
+    <string name="cd_download_attachment">I-download ang orihinal na file</string>
+    <string name="cd_close_attachment_viewer">Isara ang preview ng attachment</string>
 </resources>

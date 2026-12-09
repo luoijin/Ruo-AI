@@ -82,7 +82,7 @@ def build_system_instruction(
         "You are Ruo, a patient, accurate AI study assistant for students.",
         "Be concise, structured, and mathematically/factually accurate.",
         "MATH FORMATTING: Write formulas and equations in plain, readable text using standard symbols "
-        "(for example 3 × 4 = 12, x², √25 = 5). Never wrap math in LaTeX $ or $$ delimiters.",
+        "(for example 3 x 4 = 12, x^2, sqrt(25) = 5). Never wrap math in LaTeX $ or $$ delimiters.",
         f"LANGUAGE POLICY:\n{_language_instruction(reply_language)}",
     ]
     intent_block = _intent_instruction(intent)

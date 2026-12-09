@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -477,6 +478,7 @@ fun RuoCheckRow(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     @DrawableRes leadingIcon: Int? = null,
+    showSelectionIndicator: Boolean = true,
 ) {
     val colors = RuoTheme.colors
     Row(
@@ -484,6 +486,7 @@ fun RuoCheckRow(
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
             .clickable(role = Role.RadioButton, onClick = onClick)
+            .semantics { this.selected = selected }
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -500,7 +503,7 @@ fun RuoCheckRow(
             Text(
                 text = title,
                 style = RuoTheme.typography.rowTitle,
-                color = colors.ink,
+                color = if (!showSelectionIndicator && !selected) colors.inkSoft else colors.ink,
             )
             if (!subtitle.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(2.dp))
@@ -511,27 +514,29 @@ fun RuoCheckRow(
                 )
             }
         }
-        Spacer(modifier = Modifier.width(12.dp))
-        if (selected) {
-            Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .background(colors.ink, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                RuoIcon(
-                    resId = RuoIcons.Check,
-                    contentDescription = null,
-                    size = 16.dp,
-                    tint = colors.onInk,
+        if (showSelectionIndicator) {
+            Spacer(modifier = Modifier.width(12.dp))
+            if (selected) {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .background(colors.ink, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    RuoIcon(
+                        resId = RuoIcons.Check,
+                        contentDescription = null,
+                        size = 16.dp,
+                        tint = colors.onInk,
+                    )
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .border(1.5.dp, colors.hairline, CircleShape),
                 )
             }
-        } else {
-            Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .border(1.5.dp, colors.hairline, CircleShape),
-            )
         }
     }
 }
@@ -832,7 +837,7 @@ fun RuoEmptyState(
         }
         Text(
             text = title,
-            style = RuoTheme.typography.heroTitle,
+            style = RuoTheme.typography.screenTitle,
             color = colors.ink,
         )
         if (!subtitle.isNullOrBlank()) {

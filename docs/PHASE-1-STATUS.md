@@ -1,7 +1,17 @@
 # Phase 1 Status
 
-- **Purpose:** Single source of truth for Phase 1 gate state; Lead-only (updated by sole engineer in 4-day deadline mode). Refreshed 2026-12-08 (Day 3).
-- **Current Gate:** **Gate 4 (Compose screens + M1–M4 deadline build)** — Day 2 merged (`71720ab`); Day 3 (`feat/day3-history-actions-privacy-offline`) ready for verification.
+- **Purpose:** Single source of truth for Phase 1 gate state; Lead-only (updated by sole engineer in 4-day deadline mode). Refreshed 2026-12-09.
+- **Current Gate:** **Gate 4A (app-shell signing + device validation in progress)**; Gate 4 screens remain unapproved outside the specifically owner-approved scope of PRs #37 and #39.
+
+## Sequential PR update (2026-12-08–09)
+- **Android UI PR #35:** merged by squash at `e68775375dabf320fa139673557e748e4ffd19c7` from head `e619490006655be9d2b4188f4d6e66a8f130c2e9`; CI run `48068333318` passed 4/4. The exact-head review verdict is recorded in [PR #35](https://github.com/luoijin/Ruo-AI/pull/35#issuecomment-7518525245).
+- **Backend prompt safety PR #36:** merged by squash at `f19e448ec97909c731bd4ac8d37584053a27bd65` from head `d764ccd400df6554462582a8e328a960512adfdd`; CI run `48072502157` passed 4/4 and the Lead checklist is recorded in [PR #36](https://github.com/luoijin/Ruo-AI/pull/36#issuecomment-7518948164). The old `feat/media-chat-ui-source` is a bundled source snapshot, not a PR candidate.
+- **Android chat sequence/UI PR #37:** merged by squash at `c8ca319bba6e0fc97c36c6a19f51ef72a4cad733` from head `395f3d3420a20514caaf9284cfb0f1168b85c137`; CI run `48098347347` passed 4/4. The exact-head review and Lead checklist are recorded in [PR #37](https://github.com/luoijin/Ruo-AI/pull/37#issuecomment-7522555618) and [PR #37](https://github.com/luoijin/Ruo-AI/pull/37#issuecomment-7522595182). Final APK installed and launched on RKY-LX2.
+- **Android chat attachment viewer PR #39:** squash-merged at `3240f79b3fcbed93fa994648cbfe6575b0da1961` from head `d1fe9f88e32a36e9c2dc3bc06dbd39dca999421f`; CI run `48119393088` passed 4/4. The owner waived independent review for this PR only; the Lead self-review and checklist are recorded in [PR #39](https://github.com/luoijin/Ruo-AI/pull/39#issuecomment-7525447625) and [PR #39](https://github.com/luoijin/Ruo-AI/pull/39#issuecomment-7525521880). The APK was installed and launched on RKY-LX2; no visual acceptance walkthrough was performed.
+- **Owner waiver:** For this single-agent backend prompt PR only, the owner explicitly waived the independent Reviewer-verdict requirement by answering **"waive"**. CI and the Lead checklist remain mandatory; this does not approve Gate 4A or any other PR.
+- **Owner approval:** On 2026-12-08, the owner approved **PR #37 only** for merge after its exact-head review and CI pass. This does not approve Gate 4A or other UI work.
+- **Owner approval/waiver (2026-12-09):** Owner approved the attachment-cache behavior recorded in ADR-0011 and explicitly waived the independent Reviewer requirement for PR #39 only. Conditions: (a) all required checks pass on the final PR head; (b) the Lead personally checks the diff and posts the process checklist, including evidence and anything not verified; (c) no Gate 4A approval is implied. The waiver does not apply to any other PR.
+- **Owner waiver (2026-12-09):** For the docs-only PR #40 that records PR #39's merge, the owner explicitly waived independent review for that PR only. Exact-head CI and the Lead checklist remain mandatory; this does not approve Gate 4A or any other PR.
 
 ## Composer attachments & voice snapshot (2026-12-08)
 - **Android (`feat/composer-attachments-mic`):**
@@ -36,6 +46,8 @@
 
 ## Merge queue (Lead merges only; owner does not merge PRs)
 Rule: order = foundation/security first, then PRs with complete verdicts oldest first; a stacked PR waits for its parent. A PR is merged only when it is ready (checks green on the current head sha AND a `REVIEW VERDICT: APPROVE` naming that exact sha; verdict void after new commits) **or** when the dated owner waiver below applies. Lead asks the owner only for gate-level approvals.
+
+**Current queue:** No Android feature PRs are pending. PR #39 merged as recorded above. The existing SQLCipher instrumentation mismatch remains separate: on RKY-LX2, the test expected `CoreException.InvalidKey` but received `CoreException.KeyUnavailable`.
 
 ## Owner waiver — 2026-12-07 (recorded verbatim)
 > "The Reviewer is out of quota. For the PRs listed here I waive the requirement of a REVIEW VERDICT naming the head sha."

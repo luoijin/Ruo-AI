@@ -1,6 +1,7 @@
 package io.luoijin.ruo.data
 
 import android.content.Context
+import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.luoijin.ruo.BuildConfig
 import io.luoijin.ruo.core.rustbridge.CoreFailureCode
@@ -13,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -22,6 +24,7 @@ class RuoSessionCoordinator @Inject constructor(
     private val sessionPreferences: SessionPreferences,
     private val authApiClient: AuthApiClient,
     private val mediaApiClient: MediaApiClient,
+    private val attachmentCache: LocalAttachmentCache,
 ) {
     private val clientMutex = Mutex()
     private val refreshMutex = Mutex()
@@ -143,6 +146,23 @@ class RuoSessionCoordinator @Inject constructor(
         )
     }
 
+    suspend fun deleteAccount(): AuthResult<Unit> {
+        val tokens = sessionPreferences.readTokens()
+            ?: return AuthResult.Error(AuthFailure(AuthFailureCode.UNAUTHENTICATED))
+        val first = authApiClient.deleteMe(sessionPreferences.baseUrl, tokens.accessToken)
+        val result = if (first is AuthResult.Error && first.failure.code == AuthFailureCode.UNAUTHENTICATED) {
+            if (!refreshSession()) return first
+            val refreshed = sessionPreferences.readTokens() ?: return first
+            authApiClient.deleteMe(sessionPreferences.baseUrl, refreshed.accessToken)
+        } else {
+            first
+        }
+        if (result is AuthResult.Success) {
+            signOut()
+        }
+        return result
+    }
+
     private suspend fun runAuthRequest(
         call: suspend (accessToken: String) -> AuthResult<AuthUser>,
     ): AuthResult<AuthUser>? {
@@ -174,18 +194,165 @@ class RuoSessionCoordinator @Inject constructor(
     suspend fun readFile(uri: android.net.Uri): PreparedMedia =
         mediaApiClient.readFileBytes(context, uri)
 
+    suspend fun cacheAttachment(
+        filename: String,
+        mimeType: String,
+        bytes: ByteArray,
+    ): AttachmentCacheStoreResult = attachmentCache.storePending(filename, mimeType, bytes)
+
+    suspend fun setCachedAttachmentId(cacheId: String, attachmentId: String): Boolean =
+        attachmentCache.setAttachmentId(cacheId, attachmentId)
+
+    suspend fun linkCachedAttachments(
+        cacheIds: List<String>,
+        conversationId: String,
+        messageClientMsgId: String,
+    ) = attachmentCache.linkToMessage(cacheIds, conversationId, messageClientMsgId)
+
+    suspend fun cachedAttachmentsForConversation(conversationId: String): List<CachedAttachment> =
+        attachmentCache.listForConversation(conversationId)
+
+    suspend fun readCachedAttachment(cacheId: String): ByteArray? = attachmentCache.readBytes(cacheId)
+
+    suspend fun removeCachedAttachment(cacheId: String): AttachmentCacheRemoval =
+        attachmentCache.deleteAttachment(cacheId)
+
+    suspend fun removeCachedConversationAttachments(conversationId: String): AttachmentCacheRemoval =
+        attachmentCache.deleteConversation(conversationId)
+
+    suspend fun removeUnlinkedCachedAttachments(): AttachmentCacheRemoval =
+        attachmentCache.deleteUnlinked()
+
     suspend fun uploadAttachment(
         filename: String,
         mimeType: String,
         bytes: ByteArray,
-    ): MediaResult<UploadedAttachment> = runMediaRequest { accessToken ->
-        mediaApiClient.uploadAttachment(
+    ): MediaResult<UploadedAttachment> {
+        val userId = sessionPreferences.currentUserId()
+        val tokens = sessionPreferences.readTokens()
+            ?: return MediaResult.Error(MediaFailure(MediaFailureCode.UNAUTHENTICATED))
+        var firstCreatedAttachmentId: String? = null
+        val first = mediaApiClient.uploadAttachment(
             baseUrl = sessionPreferences.baseUrl,
-            accessToken = accessToken,
+            accessToken = tokens.accessToken,
             filename = filename,
             mimeType = mimeType,
             bytes = bytes,
+            onAttachmentCreated = { attachmentId ->
+                firstCreatedAttachmentId = attachmentId
+                if (userId != null) {
+                    sessionPreferences.recordPendingAttachmentDeletion(userId, attachmentId)
+                }
+            },
         )
+        if (userId != null && first is MediaResult.Error && first.failure.attachmentIdToDelete == null) {
+            firstCreatedAttachmentId?.let { sessionPreferences.clearPendingAttachmentDeletion(userId, it) }
+        }
+        val orphanedAttachmentId = (first as? MediaResult.Error)?.failure?.attachmentIdToDelete
+        if (userId != null && orphanedAttachmentId != null) {
+            sessionPreferences.recordPendingAttachmentDeletion(userId, orphanedAttachmentId)
+        }
+        if (first !is MediaResult.Error || first.failure.code != MediaFailureCode.UNAUTHENTICATED) {
+            updateMediaStatus(first)
+            return first
+        }
+        if (!refreshSession()) {
+            updateMediaStatus(first)
+            return first
+        }
+        val refreshed = sessionPreferences.readTokens() ?: return first
+        if (orphanedAttachmentId != null) {
+            when (
+                val cleanup = mediaApiClient.deleteAttachment(
+                    baseUrl = sessionPreferences.baseUrl,
+                    accessToken = refreshed.accessToken,
+                    attachmentId = orphanedAttachmentId,
+                )
+            ) {
+                is MediaResult.Success -> {
+                    if (userId != null) {
+                        sessionPreferences.clearPendingAttachmentDeletion(userId, orphanedAttachmentId)
+                    }
+                }
+                is MediaResult.Error -> {
+                    if (userId != null) {
+                        sessionPreferences.recordPendingAttachmentDeletion(userId, orphanedAttachmentId)
+                    }
+                    val cleanupResult = MediaResult.Error(
+                        cleanup.failure.copy(attachmentIdToDelete = orphanedAttachmentId),
+                    )
+                    updateMediaStatus(cleanupResult)
+                    return cleanupResult
+                }
+            }
+        }
+        var retriedCreatedAttachmentId: String? = null
+        val retried = mediaApiClient.uploadAttachment(
+            baseUrl = sessionPreferences.baseUrl,
+            accessToken = refreshed.accessToken,
+            filename = filename,
+            mimeType = mimeType,
+            bytes = bytes,
+            onAttachmentCreated = { attachmentId ->
+                retriedCreatedAttachmentId = attachmentId
+                if (userId != null) {
+                    sessionPreferences.recordPendingAttachmentDeletion(userId, attachmentId)
+                }
+            },
+        )
+        if (userId != null && retried is MediaResult.Error && retried.failure.attachmentIdToDelete == null) {
+            retriedCreatedAttachmentId?.let { sessionPreferences.clearPendingAttachmentDeletion(userId, it) }
+        }
+        return retried.also(::updateMediaStatus)
+    }
+
+    fun acknowledgeUploadedAttachment(attachmentId: String) {
+        val userId = sessionPreferences.currentUserId() ?: return
+        sessionPreferences.clearPendingAttachmentDeletion(userId, attachmentId)
+    }
+
+    suspend fun deleteAttachment(attachmentId: String): MediaResult<Unit> {
+        val userId = sessionPreferences.currentUserId()
+        val result = runMediaRequest { accessToken ->
+            mediaApiClient.deleteAttachment(
+                baseUrl = sessionPreferences.baseUrl,
+                accessToken = accessToken,
+                attachmentId = attachmentId,
+            )
+        }
+        if (userId != null) {
+            when (result) {
+                is MediaResult.Success -> sessionPreferences.clearPendingAttachmentDeletion(userId, attachmentId)
+                is MediaResult.Error -> sessionPreferences.recordPendingAttachmentDeletion(userId, attachmentId)
+            }
+        }
+        return result
+    }
+
+    suspend fun listConversationAttachments(conversationId: String): MediaResult<List<ConversationAttachment>> =
+        runMediaRequest { accessToken ->
+            mediaApiClient.listConversationAttachments(
+                baseUrl = sessionPreferences.baseUrl,
+                accessToken = accessToken,
+                conversationId = conversationId,
+            )
+        }
+
+    suspend fun getAttachmentOriginal(attachmentId: String): MediaResult<ExportedFile> =
+        runMediaRequest { accessToken ->
+            mediaApiClient.getAttachmentOriginal(
+                baseUrl = sessionPreferences.baseUrl,
+                accessToken = accessToken,
+                attachmentId = attachmentId,
+            )
+        }
+
+    suspend fun cleanupPendingAttachmentDeletions(): MediaResult<Unit> {
+        for (attachmentId in sessionPreferences.pendingAttachmentDeletionsForCurrentUser()) {
+            val result = deleteAttachment(attachmentId)
+            if (result is MediaResult.Error) return result
+        }
+        return MediaResult.Success(Unit)
     }
 
     suspend fun transcribeAudio(
@@ -229,16 +396,26 @@ class RuoSessionCoordinator @Inject constructor(
         } else {
             first
         }
+        updateMediaStatus(result)
+        return result
+    }
+
+    private fun updateMediaStatus(result: MediaResult<*>) {
         when (result) {
             is MediaResult.Success -> _isOffline.value = false
             is MediaResult.Error -> if (result.failure.code == MediaFailureCode.NETWORK) {
                 _isOffline.value = true
             }
         }
-        return result
     }
 
     suspend fun signOut() {
+        val attachmentsCleared = try {
+            attachmentCache.clearAll()
+        } catch (error: IOException) {
+            Log.w("RuoSession", "Attachment cache cleanup failed during sign-out", error)
+            false
+        }
         clientMutex.withLock {
             val active = client
             client = null
@@ -253,5 +430,8 @@ class RuoSessionCoordinator @Inject constructor(
             }
         }
         sessionPreferences.clearSession()
+        if (!attachmentsCleared) {
+            Log.e("RuoSession", "Attachment cache remains encrypted after sign-out cleanup failure")
+        }
     }
 }

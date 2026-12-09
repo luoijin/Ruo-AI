@@ -3,7 +3,7 @@
 - **Purpose:** Define the ModelProvider, routing, image and file pipelines, retrieval, citations, language policy, study mode and injection isolation.
 - **Audience:** Backend engineers and agents.
 - **Status:** Draft
-- **Last updated:** 2026-11-23
+- **Last updated:** 2026-12-08
 - **Related docs:** [API_CONTRACT](API_CONTRACT.md), [DATA_MODEL](DATA_MODEL.md), [SECURITY_PRIVACY](SECURITY_PRIVACY.md), [ADR-0004](decisions/ADR-0004-single-gemini-provider.md)
 
 ## ModelProvider [v1]
@@ -27,11 +27,11 @@ Sketch only. Include a `FakeProvider` for tests. Model names are configuration, 
 Kotlin resizes (long edge about 2048 px) and strips location metadata → Rust uploads → backend sends images **directly** to the vision model (no OCR first: handwriting and math layout are lost in plain OCR). Max 4 images per message. Blurry-photo warning before upload.
 
 ## File extraction pipeline [v1]
-1. Upload, verify type by header (not extension), enforce caps (files up to 15 MB; PDFs up to 50 pages; smaller caps for DOCX and text; tune after testing).
+1. Upload, verify type by header (not extension), enforce caps (files up to 15 MiB and 250 MB cumulative per account; PDFs up to 50 pages; smaller caps for DOCX and text; tune after testing).
 2. Queue a job. Worker extracts text and tables (PyMuPDF, pdfplumber, python-docx; CSV and TXT directly).
 3. Vision OCR only for scanned pages; empty OCR → retry or direct-vision fallback.
 4. Store extracted Markdown with page markers; cache it so follow-ups never re-parse.
-5. Long documents: chunk and embed. Purge raw chunks. Notify the client.
+5. Long documents: chunk and embed. Retain original chunks under the account quota; delete originals with the attachment, conversation, or account ([ADR-0012](decisions/ADR-0012-account-backed-attachment-retention.md)). Notify the client.
 Failure messages: password-protected, corrupt, unsupported type, zip-bomb rejection for DOCX.
 
 ## Short vs long documents [v1]
@@ -40,6 +40,11 @@ Failure messages: password-protected, corrupt, unsupported type, zip-bomb reject
 
 ## Intent handling [v1]
 Quick action chips send a structured `intent` (summarize, explain, translate, solve, check_answer) that selects the prompt template. Free-text questions use the general template.
+
+## Response formatting and document export [v1]
+- Use plain, readable math with standard symbols; do not wrap formulas in LaTeX `$` or `$$` delimiters.
+- For extracted-text export requests, direct users to the Export buttons under the attached file. Do not emit server URLs or file paths.
+- System prompts instruct the model not to reveal the untrusted-data wrapper, its attributes, or the attached-document context.
 
 ## Citations [v1]
 The model emits page or image references in a structured form; the backend validates them against the attachment and emits `citation` events; the app renders tappable chips that open the attachment at that spot. Drop references that point to nonexistent pages.
